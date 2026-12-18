@@ -433,6 +433,143 @@ function assertSnapshot(snapshot: RevisionSnapshot): ReadonlyMap<UnitId, Decoded
   return units
 }
 
+function assertSnapshotSummaries(
+  snapshot: RevisionSnapshot,
+  units: ReadonlyMap<UnitId, DecodedUnitState>
+): void {
+  if (!Array.isArray(snapshot.batches) || !Array.isArray(snapshot.gaps)) {
+    throw new EngineError('INVALID_INPUT')
+  }
+  const expectedBatches = new Map<string, {counts: Counts; total: number}>()
+  for (const unit of units.values()) {
+    const entry = expectedBatches.get(unit.batchId) ?? {counts: emptyCounts(), total: 0}
+    entry.counts[unit.state][unit.location]++
+    entry.total++
+    expectedBatches.set(unit.batchId, entry)
+  }
+
+  const seenBatches = new Set<string>()
+  for (const batch of snapshot.batches as readonly Batch[]) {
+    if (
+      !batch ||
+      typeof batch.batchId !== 'string' ||
+      !batch.batchId ||
+      seenBatches.has(batch.batchId) ||
+      !Array.isArray(batch.destinations)
+    ) {
+      throw new EngineError('INVALID_INPUT')
+    }
+    seenBatches.add(batch.batchId)
+    const expected = expectedBatches.get(batch.batchId)
+    if (!expected) throw new EngineError('INVALID_INPUT')
+    if (canonicalJson(batch.counts) !== canonicalJson(expected.counts)) {
+      throw new EngineError('INVALID_INPUT')
+    }
+    const destinationCounts = emptyCounts()
+    let destinationUnits = 0
+    for (const destination of batch.destinations) {
+      if (
+        !destination ||
+        typeof destination.id !== 'string' ||
+        !destination.id ||
+        typeof destination.destinationId !== 'string' ||
+        !destination.destinationId ||
+        !validState(destination.state) ||
+        !validLocation(destination.location) ||
+        !Number.isSafeInteger(destination.units) ||
+        destination.units < 1
+      ) {
+        throw new EngineError('INVALID_INPUT')
+      }
+      destinationCounts[destination.state][destination.location] += destination.units
+      destinationUnits += destination.units
+    }
+    if (
+      destinationUnits !== expected.total ||
+      canonicalJson(destinationCounts) !== canonicalJson(expected.counts)
+    ) {
+      throw new EngineError('INVALID_INPUT')
+    }
+  }
+  if (seenBatches.size !== expectedBatches.size) throw new EngineError('INVALID_INPUT')
+
+  const gapIds = new Set<string>()
+  const subjectIds = new Set<string>()
+  const subjectKeys = new Set<string>()
+  const coveredUnits = new Set<UnitId>()
+  for (const gap of snapshot.gaps as readonly GapModel[]) {
+    if (
+      !gap ||
+      typeof gap.gapId !== 'string' ||
+      !gap.gapId ||
+      gapIds.has(gap.gapId) ||
+      typeof gap.subjectId !== 'string' ||
+      !gap.subjectId ||
+      subjectIds.has(gap.subjectId) ||
+      typeof gap.batchId !== 'string' ||
+      !expectedBatches.has(gap.batchId) ||
+      typeof gap.position !== 'string' ||
+      !gap.position ||
+      typeof gap.question !== 'string' ||
+      !gap.question ||
+      typeof gap.team !== 'string' ||
+      !gap.team ||
+      typeof gap.required !== 'string' ||
+      !gap.required ||
+      !Array.isArray(gap.options) ||
+      gap.options.some((option) => typeof option !== 'string' || !option) ||
+      new Set(gap.options).size !== gap.options.length ||
+      !Array.isArray(gap.unitIds) ||
+      gap.unitIds.length === 0
+    ) {
+      throw new EngineError('INVALID_INPUT')
+    }
+    gapIds.add(gap.gapId)
+    subjectIds.add(gap.subjectId)
+    const localUnits = new Set<UnitId>()
+    for (const id of gap.unitIds) {
+      const unit = units.get(id)
+      if (!unit || unit.batchId !== gap.batchId || localUnits.has(id)) {
+        throw new EngineError('INVALID_INPUT')
+      }
+      localUnits.add(id)
+      // A unit may legitimately appear in gaps for different positions.
+      coveredUnits.add(id)
+    }
+    const subjectKey = canonicalJson([
+      gap.batchId,
+      gap.position,
+      [...localUnits].sort((left, right) => parseUnit(left) - parseUnit(right)),
+    ])
+    if (subjectKeys.has(subjectKey)) throw new EngineError('INVALID_INPUT')
+    subjectKeys.add(subjectKey)
+  }
+  for (const [id, unit] of units) {
+    if (unit.state === 'U' && !coveredUnits.has(id)) throw new EngineError('INVALID_INPUT')
+  }
+}
+
+// Structural validation only. Canonical dataset verification is the separate
+// dataset-dependent path.
+export function validateRevisionSnapshot(
+  snapshot: RevisionSnapshot
+): ReadonlyMap<UnitId, DecodedUnitState> {
+  const units = assertSnapshot(snapshot)
+  assertSnapshotSummaries(snapshot, units)
+  return units
+}
+
+export function validateRevisionSources(dataset: Dataset, snapshot: RevisionSnapshot): void {
+  assertSourceIntegrity(dataset, snapshot)
+}
+
+export function validateRevisionSummaries(
+  snapshot: RevisionSnapshot,
+  classification: Classification
+): void {
+  assertSummaries(snapshot, classification)
+}
+
 function compatible(
   before: RevisionSnapshot,
   after: RevisionSnapshot

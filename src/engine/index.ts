@@ -48,6 +48,9 @@ export {
   encodeUnitStates,
   locationChangedIds,
   sourceVersionsOf,
+  validateRevisionSnapshot,
+  validateRevisionSources,
+  validateRevisionSummaries,
   type CompactUnitState,
   type DecodedUnitState,
   type RevisionMeta,
@@ -55,6 +58,21 @@ export {
   type VerifiedEvidenceRequest,
   type VerifiedEvidenceResult,
 } from './snapshot.ts'
+export {
+  commitEvidence,
+  explain,
+  investigationSourceVersions,
+  investigate,
+  investigateRevision,
+  projectHistory,
+  projectRanking,
+  projectRevisionSnapshot,
+  projectVerifiedTransition,
+  simulateRevision,
+  verifiedEvidenceRequest,
+  type SnapshotMeta,
+  type TrustedCommitContext,
+} from './investigate.ts'
 export {
   evidenceStatus,
   linkedPhysicalSources,

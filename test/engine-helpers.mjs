@@ -83,3 +83,102 @@ export function reordered(dataset) {
     sources: [...dataset.sources].reverse(),
   }
 }
+
+export const overlappingGapSpecs = [
+  {position: 'p90', first: 1, last: 90},
+  {position: 'p45', first: 46, last: 90},
+  {position: 'pA', first: 91, last: 135},
+  {position: 'pB', first: 91, last: 135},
+  {position: 'pTail', first: 91, last: 135},
+  {position: 'pNone', first: 1, last: 10, noCandidates: true},
+]
+
+function complement(first, last, total) {
+  const spans = []
+  if (first > 1) spans.push([1, first - 1])
+  if (last < total) spans.push([last + 1, total])
+  return spans
+}
+
+export function syntheticGapDataset(specs = overlappingGapSpecs, total = 135, shipped = 60) {
+  const dataset = {
+    version: 'v1',
+    expected: total,
+    register: [
+      {
+        first: 1,
+        last: total,
+        batchId: 'B-1',
+        assemblyId: 'A-1',
+        plant: 'P1',
+        partId: 'BC-BOLT',
+        builtAt: '2026-12-17T09:00:00Z',
+        requiredPositions: specs.map((spec) => spec.position),
+      },
+    ],
+    events: [
+      {
+        first: 1,
+        last: shipped,
+        eventId: 'SH-1',
+        observedAt: '2026-12-17T11:00:00Z',
+        state: 'shipped',
+        destinationId: 'Dealer A',
+      },
+      {
+        first: shipped + 1,
+        last: total,
+        eventId: 'WH-1',
+        observedAt: '2026-12-17T11:00:00Z',
+        state: 'warehouse',
+        destinationId: 'WH-02',
+      },
+    ],
+    records: [],
+    candidates: [],
+    sources: [],
+  }
+  for (const spec of specs) {
+    const provisional = {
+      first: spec.first,
+      last: spec.last,
+      id: `PR-${spec.position}`,
+      assemblyId: 'A-1',
+      supplierId: 'S1',
+      partId: 'BC-BOLT',
+      lotId: '4471',
+      position: spec.position,
+      verification: 'provisional',
+    }
+    dataset.records.push(provisional)
+    dataset.sources.push(physicalSource(provisional, {status: 'provisional'}))
+    for (const [first, last] of complement(spec.first, spec.last, total)) {
+      const alternate = {
+        ...provisional,
+        id: `ALT-${spec.position}-${first}-${last}`,
+        first,
+        last,
+        lotId: '4472',
+        verification: 'verified',
+      }
+      dataset.records.push(alternate)
+      dataset.sources.push(physicalSource(alternate))
+    }
+    if (spec.noCandidates) continue
+    for (const [suffix, lotId] of [
+      ['A', '4471'],
+      ['B', '4472'],
+    ]) {
+      const candidate = {
+        ...provisional,
+        id: `C-${spec.position}-${suffix}`,
+        lotId,
+        verification: 'verified',
+        supersedesId: provisional.id,
+      }
+      dataset.candidates.push(candidate)
+      dataset.sources.push(physicalSource(candidate))
+    }
+  }
+  return dataset
+}
