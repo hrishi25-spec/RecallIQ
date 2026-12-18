@@ -7,7 +7,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "check": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
     "build:ui": "npm --prefix static/ui run build"
   },
   "devDependencies": {
