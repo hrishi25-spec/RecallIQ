@@ -1,0 +1,43 @@
+export {EngineError, StaleRevisionError, type EngineFailure} from './errors.ts'
+export {
+  assemblyNode,
+  buildGraph,
+  explainUnit,
+  lotNode,
+  trace,
+  unitNode,
+  type GraphEdge,
+  type NodeId,
+  type NodeKind,
+  type PhysicalGraph,
+  type Trace,
+  type TraceOptions,
+  type UnitExplanation,
+} from './graph.ts'
+export {expandPopulation, unitId} from './population.ts'
+export {
+  classify,
+  classifyPrepared,
+  partitionLocation,
+  prepare,
+  RULE_VERSION,
+  type ClassifyOptions,
+  type PreparedDataset,
+} from './classify.ts'
+export {
+  evidenceStatus,
+  linkedPhysicalSources,
+  resolveActiveRows,
+  validateDataset,
+  validateQuery,
+  type ActiveResolution,
+} from './validate.ts'
+export type {
+  Classification,
+  GapModel,
+  PositionFinding,
+  ReasonCode,
+  Unit,
+  UnitClassification,
+  UnitId,
+} from './types.ts'
