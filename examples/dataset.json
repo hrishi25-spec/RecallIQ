@@ -1,0 +1,279 @@
+{
+  "version": "v1",
+  "expected": 2400,
+  "register": [
+    {
+      "first": 1,
+      "last": 840,
+      "assemblyId": "A-102",
+      "batchId": "B-201",
+      "plant": "P1",
+      "partId": "BC-BOLT",
+      "builtAt": "2026-12-17T09:00:00Z",
+      "requiredPositions": [
+        "bolt"
+      ]
+    },
+    {
+      "first": 841,
+      "last": 1000,
+      "assemblyId": "A-103",
+      "batchId": "B-202",
+      "plant": "P1",
+      "partId": "BC-BOLT",
+      "builtAt": "2026-12-17T09:00:00Z",
+      "requiredPositions": [
+        "bolt"
+      ]
+    },
+    {
+      "first": 1001,
+      "last": 2400,
+      "assemblyId": "A-104",
+      "batchId": "B-203",
+      "plant": "P1",
+      "partId": "BC-BOLT",
+      "builtAt": "2026-12-17T09:00:00Z",
+      "requiredPositions": [
+        "bolt"
+      ]
+    }
+  ],
+  "events": [
+    {
+      "first": 1,
+      "last": 520,
+      "eventId": "SH-301",
+      "observedAt": "2026-12-17T11:00:00Z",
+      "state": "shipped",
+      "destinationId": "Dealer A"
+    },
+    {
+      "first": 521,
+      "last": 840,
+      "eventId": "LOC-2",
+      "observedAt": "2026-12-17T11:00:00Z",
+      "state": "warehouse",
+      "destinationId": "WH-02"
+    },
+    {
+      "first": 841,
+      "last": 900,
+      "eventId": "SH-302",
+      "observedAt": "2026-12-17T11:00:00Z",
+      "state": "shipped",
+      "destinationId": "Dealer B"
+    },
+    {
+      "first": 901,
+      "last": 1000,
+      "eventId": "LOC-3",
+      "observedAt": "2026-12-17T11:00:00Z",
+      "state": "warehouse",
+      "destinationId": "WH-02"
+    },
+    {
+      "first": 1001,
+      "last": 1900,
+      "eventId": "SH-303",
+      "observedAt": "2026-12-17T11:00:00Z",
+      "state": "shipped",
+      "destinationId": "Dealer C"
+    },
+    {
+      "first": 1901,
+      "last": 2400,
+      "eventId": "LOC-4",
+      "observedAt": "2026-12-17T11:00:00Z",
+      "state": "warehouse",
+      "destinationId": "WH-02"
+    }
+  ],
+  "records": [
+    {
+      "first": 1,
+      "last": 840,
+      "id": "PR-102",
+      "assemblyId": "A-102",
+      "partId": "BC-BOLT",
+      "supplierId": "S1",
+      "position": "bolt",
+      "lotId": "4471",
+      "verification": "verified"
+    },
+    {
+      "first": 841,
+      "last": 1000,
+      "id": "PR-103",
+      "assemblyId": "A-103",
+      "partId": "BC-BOLT",
+      "supplierId": "S1",
+      "position": "bolt",
+      "lotId": "4471",
+      "verification": "provisional"
+    },
+    {
+      "first": 1001,
+      "last": 2400,
+      "id": "PR-104",
+      "assemblyId": "A-104",
+      "partId": "BC-BOLT",
+      "supplierId": "S1",
+      "position": "bolt",
+      "lotId": "4472",
+      "verification": "verified"
+    }
+  ],
+  "candidates": [
+    {
+      "first": 841,
+      "last": 1000,
+      "id": "REC-103-A",
+      "assemblyId": "A-103",
+      "partId": "BC-BOLT",
+      "supplierId": "S1",
+      "position": "bolt",
+      "lotId": "4471",
+      "verification": "verified",
+      "supersedesId": "PR-103"
+    },
+    {
+      "first": 841,
+      "last": 1000,
+      "id": "REC-103-B",
+      "assemblyId": "A-103",
+      "partId": "BC-BOLT",
+      "supplierId": "S1",
+      "position": "bolt",
+      "lotId": "4472",
+      "verification": "verified",
+      "supersedesId": "PR-103"
+    }
+  ],
+  "sources": [
+    {
+      "id": "DEF-01",
+      "kind": "defect",
+      "claim": "Rejected brake-caliper bolts",
+      "partId": "BC-BOLT",
+      "sourceId": "DEF-01",
+      "mode": "fixture",
+      "version": "1",
+      "status": "recorded",
+      "lotId": "4471"
+    },
+    {
+      "id": "SOP-01",
+      "kind": "sop",
+      "claim": "Inspection procedure for brake-caliper bolts",
+      "partId": "BC-BOLT",
+      "sourceId": "SOP-01",
+      "mode": "fixture",
+      "version": "1",
+      "status": "recorded"
+    },
+    {
+      "id": "NEG-01",
+      "kind": "sop",
+      "claim": "Different part",
+      "partId": "BC-BOLT-2",
+      "sourceId": "NEG-01",
+      "mode": "fixture",
+      "version": "1",
+      "status": "recorded"
+    },
+    {
+      "id": "DEV-042",
+      "kind": "deviation",
+      "claim": "A-103 permits lot 4472. Installation unverified.",
+      "partId": "BC-BOLT",
+      "sourceId": "DEV-042",
+      "mode": "fixture",
+      "version": "1",
+      "status": "approved",
+      "lotId": "4472",
+      "approval": {
+        "by": "QA-01",
+        "at": "2026-12-15T10:00:00Z"
+      },
+      "effective": [
+        "2026-12-17T00:00:00Z",
+        "2026-12-17T23:59:59Z"
+      ]
+    },
+    {
+      "id": "CO-017",
+      "kind": "change",
+      "claim": "A-103 permits lot 4472. Installation unverified.",
+      "partId": "BC-BOLT",
+      "sourceId": "CO-017",
+      "mode": "fixture",
+      "version": "1",
+      "status": "approved",
+      "lotId": "4472",
+      "approval": {
+        "by": "ENG-02",
+        "at": "2026-12-16T10:00:00Z"
+      },
+      "effective": [
+        "2026-12-17T00:00:00Z",
+        "2026-12-17T23:59:59Z"
+      ]
+    },
+    {
+      "id": "PR-102",
+      "kind": "physical",
+      "claim": "A-102 consumption",
+      "partId": "BC-BOLT",
+      "sourceId": "PR-102",
+      "mode": "fixture",
+      "version": "1",
+      "status": "verified",
+      "lotId": "4471"
+    },
+    {
+      "id": "PR-103",
+      "kind": "physical",
+      "claim": "A-103 consumption",
+      "partId": "BC-BOLT",
+      "sourceId": "PR-103",
+      "mode": "fixture",
+      "version": "1",
+      "status": "provisional",
+      "lotId": "4471"
+    },
+    {
+      "id": "PR-104",
+      "kind": "physical",
+      "claim": "A-104 consumption",
+      "partId": "BC-BOLT",
+      "sourceId": "PR-104",
+      "mode": "fixture",
+      "version": "1",
+      "status": "verified",
+      "lotId": "4472"
+    },
+    {
+      "id": "REC-103-A",
+      "kind": "physical",
+      "claim": "A-103 consumption",
+      "partId": "BC-BOLT",
+      "sourceId": "REC-103-A",
+      "mode": "fixture",
+      "version": "1",
+      "status": "verified",
+      "lotId": "4471"
+    },
+    {
+      "id": "REC-103-B",
+      "kind": "physical",
+      "claim": "A-103 consumption",
+      "partId": "BC-BOLT",
+      "sourceId": "REC-103-B",
+      "mode": "fixture",
+      "version": "1",
+      "status": "verified",
+      "lotId": "4472"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+# OpenCode • Soham • feature/ui
+Implement the Jira Custom UI under static/ui only. Read README, docs/PRD.md, docs/Architecture.md, examples and src/shared/contracts.ts. Preserve the existing local preview as an explicit development route. Retain React 18 and Vite relative paths. Never push, change root locks or edit engine calculations.
+
+1. Use the typed client for live requests. Build a separate test adapter for the examples. Never fall back to samples after an authorization or transport error. Distinguish live, partial, simulation and synthetic modes at all times.
+2. Build setup, lot selection, counts, location filters, batch table, bidirectional trace diagram with keyboard list, evidence drawer and ranked questions. Show approval versus installation and explain missing data. Keep selection in memory. Discard obsolete responses. Clear prior results on lookup failure.
+3. Wire both scenarios, exact changed IDs, reset, confirmation, Jira link and two-snapshot history. Use server totals and capabilities. Disable writes in preview and during pending requests. Handle stale revision, denied source and uncertain issue creation without automatic retries.
+4. Add tests for both lots, reset, inaccessible data, cancellation, double clicks and stale responses. Run npm run build:ui from root and update preview.test.mjs if the preview moved. Check at 1280×720 by keyboard in Forge when available. Return changed files, screenshots, test results and missing adapters. Leave Rovo and elaborate animations out of P0.

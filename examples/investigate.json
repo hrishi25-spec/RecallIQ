@@ -1,0 +1,173 @@
+{
+  "requestId": "fixture-only",
+  "warnings": [
+    "Synthetic fixture. No connected services."
+  ],
+  "ok": true,
+  "data": {
+    "investigationId": "demo-1",
+    "revision": 1,
+    "lot": {
+      "supplierId": "S1",
+      "partId": "BC-BOLT",
+      "lotId": "4471",
+      "datasetVersion": "v1"
+    },
+    "parent": null,
+    "ruleVersion": "v1",
+    "at": "2026-12-18T04:30:00Z",
+    "reviewerId": null,
+    "reason": "Baseline",
+    "sourceVersions": {
+      "DEF-01": "1",
+      "SOP-01": "1",
+      "DEV-042": "1",
+      "CO-017": "1",
+      "PR-102": "1",
+      "PR-103": "1",
+      "PR-104": "1"
+    },
+    "counts": {
+      "C": {
+        "shipped": 520,
+        "warehouse": 320,
+        "unknown": 0
+      },
+      "U": {
+        "shipped": 60,
+        "warehouse": 100,
+        "unknown": 0
+      },
+      "X": {
+        "shipped": 900,
+        "warehouse": 500,
+        "unknown": 0
+      }
+    },
+    "batches": [
+      {
+        "batchId": "B-201",
+        "counts": {
+          "C": {
+            "shipped": 520,
+            "warehouse": 320,
+            "unknown": 0
+          },
+          "U": {
+            "shipped": 0,
+            "warehouse": 0,
+            "unknown": 0
+          },
+          "X": {
+            "shipped": 0,
+            "warehouse": 0,
+            "unknown": 0
+          }
+        },
+        "destinations": [
+          {
+            "id": "SH-301",
+            "destinationId": "Dealer A",
+            "state": "C",
+            "location": "shipped",
+            "units": 520
+          },
+          {
+            "id": "LOC-2",
+            "destinationId": "WH-02",
+            "state": "C",
+            "location": "warehouse",
+            "units": 320
+          }
+        ]
+      },
+      {
+        "batchId": "B-202",
+        "counts": {
+          "C": {
+            "shipped": 0,
+            "warehouse": 0,
+            "unknown": 0
+          },
+          "U": {
+            "shipped": 60,
+            "warehouse": 100,
+            "unknown": 0
+          },
+          "X": {
+            "shipped": 0,
+            "warehouse": 0,
+            "unknown": 0
+          }
+        },
+        "destinations": [
+          {
+            "id": "SH-302",
+            "destinationId": "Dealer B",
+            "state": "U",
+            "location": "shipped",
+            "units": 60
+          },
+          {
+            "id": "LOC-3",
+            "destinationId": "WH-02",
+            "state": "U",
+            "location": "warehouse",
+            "units": 100
+          }
+        ]
+      },
+      {
+        "batchId": "B-203",
+        "counts": {
+          "C": {
+            "shipped": 0,
+            "warehouse": 0,
+            "unknown": 0
+          },
+          "U": {
+            "shipped": 0,
+            "warehouse": 0,
+            "unknown": 0
+          },
+          "X": {
+            "shipped": 900,
+            "warehouse": 500,
+            "unknown": 0
+          }
+        },
+        "destinations": [
+          {
+            "id": "SH-303",
+            "destinationId": "Dealer C",
+            "state": "X",
+            "location": "shipped",
+            "units": 900
+          },
+          {
+            "id": "LOC-4",
+            "destinationId": "WH-02",
+            "state": "X",
+            "location": "warehouse",
+            "units": 500
+          }
+        ]
+      }
+    ],
+    "gaps": [
+      {
+        "gapId": "EC-001",
+        "batchId": "B-202",
+        "question": "Which bolt lot was installed?",
+        "team": "Manufacturing engineering",
+        "required": "Verified consumption record",
+        "impact": 160,
+        "shipped": 60,
+        "options": [
+          "REC-103-A",
+          "REC-103-B"
+        ]
+      }
+    ]
+  }
+}

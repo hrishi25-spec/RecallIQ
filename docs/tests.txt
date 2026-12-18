@@ -1,0 +1,28 @@
+
+> recalliq@0.1.0 test
+> node --test test/*.test.mjs
+
+(node:41) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///workspace/scratch/da15759a576e/RecallIQ/src/engine/fixture.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /workspace/scratch/da15759a576e/RecallIQ/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 4471 base (15.930424ms)
+✔ 4472 base (12.169767ms)
+✔ 4471 REC-103-A (5.485549ms)
+✔ 4471 REC-103-B (4.727265ms)
+✔ preview scope diff and purity (10.066023ms)
+✔ missing provenance (3.333271ms)
+✔ duplicate physical path (8.285696ms)
+✔ conflicting location (4.160089ms)
+✔ duplicate unit (3.682688ms)
+✔ leading zero distinct (0.330409ms)
+✔ approval alone (20.849088ms)
+✔ register gap (1.262776ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 273.237113

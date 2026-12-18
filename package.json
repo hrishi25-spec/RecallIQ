@@ -1,0 +1,24 @@
+{
+  "name": "recalliq",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "tsc -p tsconfig.json",
+    "build:ui": "npm --prefix static/ui run build"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3"
+  },
+  "type": "module",
+  "dependencies": {
+    "@forge/api": "8.6.1",
+    "@forge/kvs": "2.1.5",
+    "@forge/resolver": "2.0.2",
+    "@types/node": "24.19.5",
+    "zod": "4.6.7"
+  }
+}

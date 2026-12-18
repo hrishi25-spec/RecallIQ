@@ -1,0 +1,8 @@
+# OpenCode • Hrishi • feature/platform
+Work from the RecallIQ repository root. Implement the P0 Forge backend. Read README, docs/PRD.md, docs/Architecture.md and src/shared/contracts.ts first. Run the baseline checks and preserve other developers’ changes. Own src/index.ts, src/platform, root manifests and backend tests. Coordinate any shared contract change before editing. Leave recall-spike untouched. Do not push, install on a site or deploy during this coding task.
+
+1. Verify the template and UI resource path. Preserve an existing registered ID. If no registered ID exists, document registration and continue locally. Replace NOT_READY progressively with strict Zod validators, authenticated context and typed responses. Default deny writes. Add mocked tests for every resolver.
+2. Prove setup, status, project rights and allowed page reads first. Bind real mappings per installation. Separate live and synthetic sources. Wire Mayukh’s engine through typed adapters. Use the bounded oracle only in test mode until integrated.
+3. Implement the read path, explain, simulate, history and reviewer commits. Follow the create-only revision policy. Test two simultaneous commits. Redact inaccessible details and avoid raw logs.
+4. Implement preview and confirmed Jira writes. Use ADF, a unique reservation and delayed reconciliation. Cover simultaneous requests, prior success, lost response, expired preview, stale revision, 403 and 429. Never repeat a possibly successful POST.
+5. Run root type check and tests, build the UI and run Forge lint if registered and authenticated. Report modified paths, exact checks, permissions, mocked versus live coverage, unresolved integration needs and manual T01/T02/T05/T06 steps. Keep Rovo deferred until P0 passes.
