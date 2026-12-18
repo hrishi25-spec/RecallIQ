@@ -343,19 +343,32 @@ function aggregateBatches(units: ReadonlyMap<UnitId, UnitClassification>): Batch
 
 function gapOptions(
   dataset: Dataset,
+  population: ReadonlyMap<UnitId, Unit>,
   units: readonly UnitClassification[],
   position: string
 ): string[] {
   const byId = new Map(dataset.records.map((row) => [row.id, row] as const))
+  const gapUnits = units
+    .map((unit) => unit.unitId)
+    .sort((left, right) => unitNumber(left) - unitNumber(right))
+  const sameScope = (scope: readonly UnitId[]): boolean =>
+    scope.length === gapUnits.length &&
+    scope.every((id, index) => id === gapUnits[index])
+
   return dataset.candidates
     .filter((candidate) => {
       if (candidate.position !== position) return false
       if (!candidate.supersedesId) return false
       const predecessor = byId.get(candidate.supersedesId)
       if (!predecessor) return false
-      if (!units.every((unit) => candidateAppliesToUnit(candidate, predecessor, unit))) {
-        return false
-      }
+      // A candidate is eligible only when the gap represents its complete
+      // applicable affected scope. A shared record spanning several batches
+      // is never applied silently to one batch-specific gap.
+      const scope = [...population.values()]
+        .filter((unit) => candidateAppliesToUnit(candidate, predecessor, unit))
+        .map((unit) => unit.unitId)
+        .sort((left, right) => unitNumber(left) - unitNumber(right))
+      if (!sameScope(scope)) return false
       return evidenceStatus(dataset, candidate) === 'verified'
     })
     .map((candidate) => candidate.id)
@@ -364,6 +377,7 @@ function gapOptions(
 
 function buildGaps(
   dataset: Dataset,
+  population: ReadonlyMap<UnitId, Unit>,
   units: ReadonlyMap<UnitId, UnitClassification>
 ): GapModel[] {
   const groups = new Map<string, {batchId: string; position: string; unitIds: Set<string>}>()
@@ -397,7 +411,7 @@ function buildGaps(
         question: `Which ${group.position} lot was installed?`,
         team: 'Manufacturing engineering',
         required: 'Verified consumption record',
-        options: gapOptions(dataset, members, group.position),
+        options: gapOptions(dataset, population, members, group.position),
         position: group.position,
         unitIds,
       }
@@ -491,6 +505,6 @@ export function classifyPrepared(
     counts,
     units,
     batches: aggregateBatches(units),
-    gaps: buildGaps(dataset, units),
+    gaps: buildGaps(dataset, population, units),
   }
 }

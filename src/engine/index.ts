@@ -25,6 +25,21 @@ export {
   type PreparedDataset,
 } from './classify.ts'
 export {
+  admissibleCandidates,
+  assertWhitelistedCandidate,
+  simulate,
+  simulatePrepared,
+  type Simulation,
+  type SimulationOptions,
+} from './simulate.ts'
+export {
+  rankGaps,
+  rankGapsPrepared,
+  type Ranking,
+  type RankedGap,
+  type UnmodelledGap,
+} from './rank.ts'
+export {
   evidenceStatus,
   linkedPhysicalSources,
   resolveActiveRows,
