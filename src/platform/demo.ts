@@ -3,6 +3,15 @@ import type {DataSeed} from './store'
 // Compact projection of engine fixture v1. This keeps the Forge backend graph
 // free of the engine's Node-style .ts imports; test/platform.test.mjs fails if
 // it ever drifts from dataSeed(fixture()).
+export type DocumentaryExpectation = {
+  kind: 'defect' | 'sop' | 'deviation' | 'change'
+  partId: string
+  supplierId: string | null
+  lotId: string | null
+  assemblyId: string | null
+  batchId: string | null
+}
+
 export const DEMO_SEED: DataSeed = {
   datasetVersion: 'v1',
   fixtureVersion: 'v1',
@@ -164,4 +173,46 @@ export const DEMO_SEED: DataSeed = {
     'REC-103-A': '1',
     'REC-103-B': '1',
   },
+}
+
+// Logical documentary identities for fixture v1. The manufacturing context is
+// derived from the fixture projection: the provisional consumption record
+// anchors the investigated lot and assembly, the alternate-lot candidate
+// anchors the approvals, and the register supplies part, supplier and batch.
+// Site-specific Jira keys and Confluence page IDs never appear here.
+export function documentaryExpectations(seed: DataSeed = DEMO_SEED): ReadonlyMap<string, DocumentaryExpectation> {
+  const provisional = seed.ranges.records.find((record) => record.verification === 'provisional')
+  if (!provisional) throw new Error('fixture v1 has no provisional consumption record')
+  const register = seed.ranges.register.find((row) => row.assemblyId === provisional.assemblyId)
+  if (!register) throw new Error('fixture v1 has no register entry for the provisional assembly')
+  const alternate = seed.ranges.candidates.find(
+    (row) => row.assemblyId === provisional.assemblyId && row.lotId !== provisional.lotId
+  )
+  if (!alternate) throw new Error('fixture v1 has no alternate-lot candidate')
+  const alternateContext = {
+    partId: register.partId,
+    supplierId: provisional.supplierId,
+    lotId: alternate.lotId,
+    assemblyId: provisional.assemblyId,
+    batchId: register.batchId,
+  }
+  return new Map([
+    [
+      'DEF-01',
+      {
+        kind: 'defect',
+        partId: register.partId,
+        supplierId: provisional.supplierId,
+        lotId: provisional.lotId,
+        assemblyId: null,
+        batchId: null,
+      },
+    ],
+    [
+      'SOP-01',
+      {kind: 'sop', partId: register.partId, supplierId: null, lotId: null, assemblyId: null, batchId: null},
+    ],
+    ['DEV-042', {kind: 'deviation', ...alternateContext}],
+    ['CO-017', {kind: 'change', ...alternateContext}],
+  ])
 }

@@ -1,7 +1,13 @@
 import type {API, Reply, Status} from '../shared/contracts'
 import {isReviewer, readTrustedContext, requireReviewer, type TrustedContext} from './auth'
-import {ConfluenceError, type ConfluenceAdapter} from './confluence'
+import type {ConfluenceAdapter} from './confluence'
 import {DEMO_SEED} from './demo'
+import {
+  createEvidenceService,
+  type EvidenceIssue,
+  type EvidenceService,
+  type LiveEvidence,
+} from './evidence'
 import {isConsentRequired} from './http'
 import {JiraError, type JiraAdapter} from './jira'
 import {AppError, fail, failureFor, newRequestId, ok} from './reply'
@@ -19,6 +25,7 @@ export type ResolverDeps = {
   store: (installationId: string) => PlatformStore
   jira: JiraAdapter
   confluence: ConfluenceAdapter
+  evidence?: EvidenceService
   reviewers: ReadonlySet<string>
   installationId: () => string | undefined
   newRequestId?: () => string
@@ -36,6 +43,7 @@ const NOT_READY = [
 
 export function createResolvers(deps: ResolverDeps): Record<string, ResolverHandler> {
   const requestId = deps.newRequestId ?? newRequestId
+  const evidence = deps.evidence ?? createEvidenceService({jira: deps.jira, confluence: deps.confluence})
 
   async function guarded(
     request: ResolverRequest,
@@ -85,40 +93,37 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
     }
 
     if (stored && config) {
+      let projectId: string | null = null
       try {
         const project = await deps.jira.getProject(config.mapping.projectKey)
+        projectId = project.id
         const permission = await deps.jira.getPermissions(project.id)
         canCreate = permission.create
-        jira = 'live'
       } catch (error) {
         if (isConsentRequired(error)) throw error
         warnings.push(jiraWarning(error))
       }
-      if (jira === 'live') {
-        try {
-          await deps.jira.getIssue(config.mapping.defectKey)
-        } catch (error) {
-          if (isConsentRequired(error)) throw error
-          jira = 'unavailable'
-          canCreate = false
-          warnings.push(jiraWarning(error))
-        }
-      }
 
-      const pages = Object.values(config.mapping.pageRefs).filter((value): value is string => typeof value === 'string')
-      if (pages.length > 0) {
-        let accessible = 0
-        for (const page of pages) {
-          try {
-            await deps.confluence.getPageMeta(page)
-            accessible++
-          } catch (error) {
-            if (isConsentRequired(error)) throw error
-            // A page may have become restricted; never echo its title or id.
-          }
+      // Metadata access is not availability: the same service used by setup
+      // retrieves and validates the bodies, as the current caller.
+      let live: LiveEvidence | null = null
+      try {
+        live = await evidence.retrieve(config.mapping)
+      } catch (error) {
+        if (isConsentRequired(error)) throw error
+        warnings.push('Live source checks could not be completed.')
+      }
+      if (live) {
+        warnings.push(...live.warnings)
+        jira =
+          projectId !== null && live.jira === 'live' && live.defect?.projectId === projectId
+            ? 'live'
+            : 'unavailable'
+        confluence = live.confluence
+        if (jira === 'unavailable' && live.jira === 'live') {
+          canCreate = false
+          warnings.push('Configured Jira records are unavailable.')
         }
-        confluence = accessible === pages.length ? 'live' : accessible > 0 ? 'partial' : 'unavailable'
-        if (accessible < pages.length) warnings.push('One or more configured Confluence pages are not accessible.')
       }
     }
 
@@ -134,12 +139,34 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       return fail(id, 'INVALID_INPUT', 'Choose the dataset version provided by this RecallIQ build.')
     }
 
+    // A replay is a no-op on immutable storage. Decide it before any live read
+    // so a drifted or briefly unavailable source cannot break idempotency.
+    const store = deps.store(context.installationId)
+    let existing
+    try {
+      existing = await store.readConfig()
+    } catch (error) {
+      return setupStoreFailure(error, id)
+    }
+    if (existing) {
+      try {
+        await store.initialize(mapping, DEMO_SEED)
+      } catch (error) {
+        return setupStoreFailure(error, id)
+      }
+      // Report the storage state as it is now. A later read failure must not
+      // be hidden behind a forced ready flag.
+      const current = await status(context, id, {})
+      if (!current.ok) return current
+      return ok(id, current.data, dedupe(['Existing configuration was preserved.', ...current.warnings]))
+    }
+
     let project
     try {
       project = await deps.jira.getProject(mapping.projectKey)
     } catch (error) {
       if (isConsentRequired(error)) throw error
-      return setupJiraFailure(error, id, 'project')
+      return setupJiraFailure(error, id)
     }
 
     let permission
@@ -158,7 +185,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       issueType = await deps.jira.findIssueType(project.key, mapping.issueTypeId)
     } catch (error) {
       if (isConsentRequired(error)) throw error
-      return setupJiraFailure(error, id, 'project')
+      return setupJiraFailure(error, id)
     }
     if (!issueType) {
       return fail(id, 'INVALID_INPUT', 'Choose an issue type available in the selected Jira project.')
@@ -167,36 +194,37 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       return fail(id, 'INVALID_INPUT', 'Choose a standard issue type. Subtasks are not supported for RecallIQ actions.')
     }
 
-    try {
-      await deps.jira.getIssue(mapping.defectKey)
-    } catch (error) {
-      if (isConsentRequired(error)) throw error
-      return setupJiraFailure(error, id, 'issue')
+    // Metadata alone is not ingestion: the configured bodies must parse into
+    // valid RecallIQ evidence for this part, project and dataset version.
+    const live = await evidence.retrieve(mapping)
+    const defectIssue = live.issues.find((issue) => issue.slot === 'defect')
+    if (defectIssue) return setupEvidenceFailure(defectIssue, id, 'defect')
+    const pageIssue = live.issues.find((issue) => issue.slot !== 'defect')
+    if (pageIssue) return setupEvidenceFailure(pageIssue, id, 'page')
+    if (!live.sources.some((source) => source.kind === 'defect')) {
+      return fail(id, 'SOURCE_UNAVAILABLE', 'Jira is temporarily unavailable. Try again.')
     }
-
-    const pages = Object.values(mapping.pageRefs).filter((value): value is string => typeof value === 'string')
-    for (const page of pages) {
-      try {
-        await deps.confluence.getPageMeta(page)
-      } catch (error) {
-        if (isConsentRequired(error)) throw error
-        return setupConfluenceFailure(error, id)
-      }
+    // The project key was authorized a moment ago; the issue must belong to
+    // that same project id, not merely carry the same key.
+    if (!live.defect || live.defect.projectId === null || live.defect.projectId !== project.id) {
+      return fail(id, 'INVALID_INPUT', 'The Jira issue does not belong to the selected project.')
     }
 
     let result
     try {
-      result = await deps.store(context.installationId).initialize(mapping, DEMO_SEED)
+      result = await store.initialize(mapping, DEMO_SEED)
     } catch (error) {
       return setupStoreFailure(error, id)
     }
 
-    const warnings =
-      result.state === 'existing'
+    const warnings = [
+      ...(result.state === 'existing'
         ? ['Existing configuration was preserved.']
         : result.state === 'resumed'
           ? ['Interrupted setup was completed.']
-          : []
+          : []),
+      ...live.warnings,
+    ]
     return ok(
       id,
       {
@@ -204,7 +232,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
         reviewer: true,
         canCreate: permission.create,
         jira: 'live',
-        confluence: pages.length > 0 ? 'live' : 'unavailable',
+        confluence: live.confluence,
         datasetVersion: DEMO_SEED.datasetVersion,
       },
       warnings
@@ -240,34 +268,51 @@ function jiraWarning(error: unknown): string {
   return 'Jira is temporarily unavailable.'
 }
 
-function setupJiraFailure(error: unknown, id: string, subject: 'project' | 'issue'): Reply<never> {
+function setupJiraFailure(error: unknown, id: string): Reply<never> {
   if (error instanceof JiraError) {
     if (error.kind === 'forbidden') {
-      return fail(
-        id,
-        'FORBIDDEN',
-        subject === 'project'
-          ? 'You do not have access to the selected Jira project.'
-          : 'You do not have access to the configured Jira issue.'
-      )
+      return fail(id, 'FORBIDDEN', 'You do not have access to the selected Jira project.')
     }
     if (error.kind === 'not_found' || error.kind === 'invalid') {
-      return fail(id, 'INVALID_INPUT', subject === 'project' ? 'Check the Jira project key.' : 'Check the Jira issue key.')
+      return fail(id, 'INVALID_INPUT', 'Check the Jira project key.')
     }
     if (error.kind === 'rate_limited') return fail(id, 'SOURCE_UNAVAILABLE', 'Jira is rate limited. Try again shortly.')
   }
   return fail(id, 'SOURCE_UNAVAILABLE', 'Jira is temporarily unavailable. Try again.')
 }
 
-function setupConfluenceFailure(error: unknown, id: string): Reply<never> {
-  if (error instanceof ConfluenceError) {
-    if (error.kind === 'forbidden') return fail(id, 'FORBIDDEN', 'Choose a Confluence page you can view, or omit it.')
-    if (error.kind === 'not_found' || error.kind === 'invalid') {
-      return fail(id, 'INVALID_INPUT', 'Check the Confluence page ID.')
-    }
-    if (error.kind === 'rate_limited') return fail(id, 'SOURCE_UNAVAILABLE', 'Confluence is rate limited. Try again shortly.')
+function setupEvidenceFailure(issue: EvidenceIssue, id: string, subject: 'defect' | 'page'): Reply<never> {
+  const product = subject === 'defect' ? 'Jira' : 'Confluence'
+  switch (issue.reason) {
+    case 'forbidden':
+      return fail(
+        id,
+        'FORBIDDEN',
+        subject === 'defect'
+          ? 'You do not have access to the configured Jira issue.'
+          : 'Choose a Confluence page you can view, or omit it.'
+      )
+    case 'rate_limited':
+      return fail(id, 'SOURCE_UNAVAILABLE', `${product} is rate limited. Try again shortly.`)
+    case 'unavailable':
+      return fail(id, 'SOURCE_UNAVAILABLE', `${product} is temporarily unavailable. Try again.`)
+    case 'not_found':
+      return fail(id, 'INVALID_INPUT', subject === 'defect' ? 'Check the Jira issue key.' : 'Check the Confluence page ID.')
+    case 'identity':
+      return fail(
+        id,
+        'INVALID_INPUT',
+        subject === 'defect'
+          ? 'The Jira issue does not belong to the selected project.'
+          : 'Choose a Confluence page that references the investigated part.'
+      )
+    case 'dataset':
+      return fail(id, 'INVALID_INPUT', 'Choose records for the configured dataset version.')
+    case 'ambiguous':
+      return fail(id, 'INVALID_INPUT', 'Configured records must have distinct RecallIQ record IDs.')
+    default:
+      return fail(id, 'INVALID_INPUT', 'The configured record does not contain valid RecallIQ evidence fields.')
   }
-  return fail(id, 'SOURCE_UNAVAILABLE', 'Confluence is temporarily unavailable. Try again.')
 }
 
 function setupStoreFailure(error: unknown, id: string): Reply<never> {

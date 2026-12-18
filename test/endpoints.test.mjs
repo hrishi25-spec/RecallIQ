@@ -15,7 +15,7 @@ test('jira route templates cover every supported endpoint', () => {
   )
   assert.equal(
     jiraRoute(route, {kind: 'issue', issueKey: 'RIQ-1'}).value,
-    '/rest/api/3/issue/RIQ-1?fields=summary,issuetype,project'
+    '/rest/api/3/issue/RIQ-1?fields=summary,issuetype,project,description,updated,labels'
   )
 })
 

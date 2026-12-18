@@ -103,6 +103,11 @@ function canonical(value: unknown): string {
   return JSON.stringify(value)
 }
 
+// These SHA-256 values are integrity checksums, not cryptographic signatures:
+// they detect accidental corruption, partial writes and version mismatches,
+// but anyone able to write a record can recompute them. Installation
+// isolation comes from the KVS namespace plus the embedded installationId
+// check, never from the digest alone.
 export function digestOf(value: unknown): string {
   return createHash('sha256').update(canonical(value)).digest('hex')
 }

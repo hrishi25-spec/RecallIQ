@@ -141,6 +141,97 @@ test('repeated identical setup preserves the original record', async () => {
   assert.equal(kv.writes.length, writes)
 })
 
+test('identical setup replay stays idempotent when live sources drift', async () => {
+  const kv = memoryKv()
+  await call(createResolvers(resolverDeps({kv})), 'setupDemo', mapping)
+  let pageReads = 0
+  const handlers = createResolvers(
+    resolverDeps({
+      kv,
+      confluence: confluenceAdapter({
+        getPage: async () => {
+          pageReads++
+          throw new ConfluenceError('unavailable')
+        },
+      }),
+    })
+  )
+  const writes = kv.writes.length
+  const reply = await call(handlers, 'setupDemo', mapping)
+  assert.equal(reply.ok, true)
+  assert.equal(reply.data.ready, true)
+  assert.equal(reply.data.confluence, 'unavailable')
+  assert.equal(pageReads, 1)
+  assert.equal(kv.writes.length, writes)
+  assert.equal(reply.warnings[0], 'Existing configuration was preserved.')
+
+  const conflict = await call(handlers, 'setupDemo', {...mapping, pageRefs: {change: '999'}})
+  assert.equal(conflict.code, 'INVALID_INPUT')
+  assert.match(conflict.recovery, /already configured/)
+})
+
+test('replay readiness reflects a storage failure in the post-initialization status check', async () => {
+  const kv = memoryKv()
+  await call(createResolvers(resolverDeps({kv})), 'setupDemo', mapping)
+  const originalGet = kv.get
+  let reads = 0
+  kv.get = async (key) => {
+    reads++
+    if (reads > 3) throw new Error('kv down')
+    return originalGet(key)
+  }
+  const handlers = createResolvers(resolverDeps({kv}))
+  const reply = await call(handlers, 'setupDemo', mapping)
+  assert.equal(reply.ok, true)
+  assert.equal(reply.data.ready, false)
+  assert.match(reply.warnings.join(' '), /Stored RecallIQ configuration is unavailable/)
+})
+
+test('setup rejects a page whose structured kind disagrees with its slot', async () => {
+  const kv = memoryKv()
+  const handlers = createResolvers(resolverDeps({kv}))
+  const reply = await call(handlers, 'setupDemo', {...mapping, pageRefs: {sop: '456'}})
+  assert.equal(reply.code, 'INVALID_INPUT')
+  assert.equal(kv.map.size, 0)
+})
+
+test('status reports a configured defect that no longer matches its project', async () => {
+  const kv = memoryKv()
+  await call(createResolvers(resolverDeps({kv})), 'setupDemo', mapping)
+  const base = jiraAdapter()
+  const handlers = createResolvers(
+    resolverDeps({
+      kv,
+      jira: jiraAdapter({
+        getIssue: async (key) => ({...(await base.getIssue(key)), projectKey: 'OTHER'}),
+      }),
+    })
+  )
+  const status = await call(handlers, 'status', {})
+  assert.equal(status.ok, true)
+  assert.equal(status.data.jira, 'unavailable')
+  assert.ok(status.warnings.some((warning) => /Jira defect is unavailable/.test(warning)))
+})
+
+test('setup rejects a defect whose Jira project id differs from the authorized project', async () => {
+  const kv = memoryKv()
+  const base = jiraAdapter()
+  for (const projectId of ['99999', null]) {
+    const handlers = createResolvers(
+      resolverDeps({
+        kv,
+        jira: jiraAdapter({
+          getIssue: async (key) => ({...(await base.getIssue(key)), projectId}),
+        }),
+      })
+    )
+    const reply = await call(handlers, 'setupDemo', mapping)
+    assert.equal(reply.code, 'INVALID_INPUT', String(projectId))
+    assert.match(reply.recovery, /does not belong to the selected project/)
+    assert.equal(kv.map.size, 0)
+  }
+})
+
 test('conflicting setup is rejected and the original mapping survives', async () => {
   const kv = memoryKv()
   const handlers = createResolvers(resolverDeps({kv}))
@@ -204,7 +295,7 @@ test('setup rejects subtask issue types', async () => {
 test('setup denies an inaccessible Confluence page and writes nothing', async () => {
   const kv = memoryKv()
   const handlers = createResolvers(
-    resolverDeps({kv, confluence: confluenceAdapter({getPageMeta: async () => Promise.reject(new ConfluenceError('forbidden'))})})
+    resolverDeps({kv, confluence: confluenceAdapter({getPage: async () => Promise.reject(new ConfluenceError('forbidden'))})})
   )
   const reply = await call(handlers, 'setupDemo', mapping)
   assert.equal(reply.code, 'FORBIDDEN')
@@ -213,10 +304,73 @@ test('setup denies an inaccessible Confluence page and writes nothing', async ()
 
 test('setup reports unavailable Confluence', async () => {
   const handlers = createResolvers(
-    resolverDeps({confluence: confluenceAdapter({getPageMeta: async () => Promise.reject(new ConfluenceError('unavailable'))})})
+    resolverDeps({confluence: confluenceAdapter({getPage: async () => Promise.reject(new ConfluenceError('unavailable'))})})
   )
   const reply = await call(handlers, 'setupDemo', mapping)
   assert.equal(reply.code, 'SOURCE_UNAVAILABLE')
+})
+
+test('setup validates configured evidence bodies, not only metadata', async () => {
+  const kv = memoryKv()
+  let metadataReads = 0
+  const handlers = createResolvers(
+    resolverDeps({
+      kv,
+      confluence: confluenceAdapter({
+        getPageMeta: async (id) => {
+          metadataReads++
+          return {id, title: 'Page', version: 1, updatedAt: null, path: null, spaceId: null}
+        },
+        getPage: async (id) => ({
+          id,
+          title: 'Page',
+          version: 1,
+          updatedAt: null,
+          path: null,
+          spaceId: null,
+          source: 'confluence',
+          mode: 'live',
+          evidenceClass: 'contextual',
+          representation: 'storage',
+          text: 'Record ID: SOP-01\nDataset version: v1\nKind: sop\nPart ID: BC-BOLT-2\nStatus: recorded\nClaim: Different part',
+        }),
+      }),
+    })
+  )
+  const reply = await call(handlers, 'setupDemo', mapping)
+  assert.equal(reply.code, 'INVALID_INPUT')
+  assert.equal(metadataReads, 0)
+  assert.equal(kv.map.size, 0)
+})
+
+test('setup rejects a defect whose structured body disagrees with its identity', async () => {
+  const kv = memoryKv()
+  const base = jiraAdapter()
+  for (const patch of [{projectKey: 'OTHER'}, {description: 'Record ID: DEF-01'}]) {
+    const handlers = createResolvers(
+      resolverDeps({
+        kv,
+        jira: jiraAdapter({
+          getIssue: async (key) => ({...(await base.getIssue(key)), ...patch}),
+        }),
+      })
+    )
+    const reply = await call(handlers, 'setupDemo', mapping)
+    assert.equal(reply.code, 'INVALID_INPUT', JSON.stringify(patch))
+    assert.equal(kv.map.size, 0)
+  }
+})
+
+test('setup never persists live document bodies', async () => {
+  const kv = memoryKv()
+  const handlers = createResolvers(resolverDeps({kv}))
+  const reply = await call(handlers, 'setupDemo', mapping)
+  assert.equal(reply.ok, true)
+  const stored = JSON.stringify([...kv.map.values()])
+  assert.doesNotMatch(stored, /Rejected brake-caliper bolts/)
+  assert.doesNotMatch(stored, /Inspection procedure/)
+  assert.doesNotMatch(stored, /A-103 permits lot 4472/)
+  assert.equal(kv.map.get(CONFIG_KEY).mapping.defectKey, 'RIQ-1')
 })
 
 test('setup reports unavailable Jira without leaking details', async () => {
@@ -250,7 +404,7 @@ test('platform consent exceptions are not converted to source outages', async ()
 
   const confluenceConsent = new NeedsAuthenticationError('consent required', 'confluence')
   const confluenceHandlers = createResolvers(
-    resolverDeps({kv, confluence: confluenceAdapter({getPageMeta: async () => Promise.reject(confluenceConsent)})})
+    resolverDeps({kv, confluence: confluenceAdapter({getPage: async () => Promise.reject(confluenceConsent)})})
   )
   await assert.rejects(() => call(confluenceHandlers, 'status', {}), (error) => error === confluenceConsent)
 })
@@ -275,19 +429,117 @@ test('status reports partial Confluence availability', async () => {
   const setup = createResolvers(resolverDeps({kv}))
   await call(setup, 'setupDemo', {...mapping, pageRefs: {sop: '123', change: '456'}})
 
+  const base = confluenceAdapter()
   const partial = createResolvers(
     resolverDeps({
       kv,
       confluence: confluenceAdapter({
-        getPageMeta: async (id) => {
+        getPage: async (id) => {
           if (id === '456') throw new ConfluenceError('forbidden')
-          return {id, title: 'Page', version: 1, updatedAt: null, path: null, spaceId: null}
+          return base.getPage(id)
         },
       }),
     })
   )
   const status = await call(partial, 'status', {})
   assert.equal(status.data.confluence, 'partial')
+})
+
+test('status does not report invalid defect evidence as live', async () => {
+  const kv = memoryKv()
+  await call(createResolvers(resolverDeps({kv})), 'setupDemo', mapping)
+  const base = jiraAdapter()
+  const handlers = createResolvers(
+    resolverDeps({
+      kv,
+      jira: jiraAdapter({
+        getIssue: async (key) => ({...(await base.getIssue(key)), description: 'Not evidence'}),
+      }),
+    })
+  )
+  const status = await call(handlers, 'status', {})
+  assert.equal(status.ok, true)
+  assert.equal(status.data.ready, true)
+  assert.equal(status.data.jira, 'unavailable')
+  assert.ok(status.warnings.some((warning) => /Jira defect is unavailable/.test(warning)))
+})
+
+test('status reports invalid Confluence evidence honestly without leaking it', async () => {
+  const kv = memoryKv()
+  await call(createResolvers(resolverDeps({kv})), 'setupDemo', {...mapping, pageRefs: {sop: '123', change: '456'}})
+  const base = confluenceAdapter()
+  const baseJira = jiraAdapter()
+  const reads = []
+  let issueReads = 0
+  let mode = 'partial'
+  const handlers = createResolvers(
+    resolverDeps({
+      kv,
+      jira: jiraAdapter({
+        getIssue: async (key) => {
+          issueReads++
+          return baseJira.getIssue(key)
+        },
+      }),
+      confluence: confluenceAdapter({
+        getPage: async (id) => {
+          reads.push(id)
+          if (mode === 'unavailable' || id === '456') return {...(await base.getPage(id)), text: 'invalid'}
+          return base.getPage(id)
+        },
+      }),
+    })
+  )
+  const partial = await call(handlers, 'status', {})
+  assert.equal(partial.data.confluence, 'partial')
+  const warnings = partial.warnings.join(' ')
+  assert.doesNotMatch(warnings, /456|CO-017|Page/)
+  mode = 'unavailable'
+  const unavailable = await call(handlers, 'status', {})
+  assert.equal(unavailable.data.confluence, 'unavailable')
+  assert.deepEqual(reads, ['123', '456', '123', '456'])
+  assert.equal(issueReads, 2)
+})
+
+test('status reports a defect whose project id does not match the authorized project', async () => {
+  const kv = memoryKv()
+  await call(createResolvers(resolverDeps({kv})), 'setupDemo', mapping)
+  const base = jiraAdapter()
+  const handlers = createResolvers(
+    resolverDeps({
+      kv,
+      jira: jiraAdapter({
+        getIssue: async (key) => ({...(await base.getIssue(key)), projectId: '99999'}),
+      }),
+    })
+  )
+  const status = await call(handlers, 'status', {})
+  assert.equal(status.ok, true)
+  assert.equal(status.data.jira, 'unavailable')
+  assert.ok(status.warnings.some((warning) => /Jira records are unavailable/.test(warning)))
+})
+
+test('status keeps the explicit approval downgrade warning', async () => {
+  const kv = memoryKv()
+  await call(createResolvers(resolverDeps({kv})), 'setupDemo', {...mapping, pageRefs: {deviation: '789'}})
+  const base = confluenceAdapter()
+  const handlers = createResolvers(
+    resolverDeps({
+      kv,
+      confluence: confluenceAdapter({
+        getPage: async (id) => {
+          const page = await base.getPage(id)
+          return {
+            ...page,
+            text: page.text.replace('Approver ID: QA-01\n', '').replace('Approved at: 2026-12-15T10:00:00Z\n', ''),
+          }
+        },
+      }),
+    })
+  )
+  const status = await call(handlers, 'status', {})
+  assert.equal(status.data.confluence, 'live')
+  assert.ok(status.warnings.some((warning) => /treated as unapproved/.test(warning)))
 })
 
 test('missing published data fails closed with accurate recovery', async () => {

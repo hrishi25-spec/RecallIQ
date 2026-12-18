@@ -7,6 +7,10 @@ export type HttpResponse = {
   body: unknown
 }
 
+// Text projected from a document plus whether every input byte was seen.
+// Truncated output is never valid evidence, even when it looks well formed.
+export type ExtractedText = {text: string; complete: boolean}
+
 export type EndpointRequest<Endpoint> = (endpoint: Endpoint) => Promise<HttpResponse>
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
