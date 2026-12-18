@@ -40,6 +40,22 @@ export {
   type UnmodelledGap,
 } from './rank.ts'
 export {
+  applyVerifiedEvidence,
+  countsFromUnitStates,
+  createRevisionSnapshot,
+  decodeUnitStates,
+  diffRevisions,
+  encodeUnitStates,
+  locationChangedIds,
+  sourceVersionsOf,
+  type CompactUnitState,
+  type DecodedUnitState,
+  type RevisionMeta,
+  type RevisionSnapshot,
+  type VerifiedEvidenceRequest,
+  type VerifiedEvidenceResult,
+} from './snapshot.ts'
+export {
   evidenceStatus,
   linkedPhysicalSources,
   resolveActiveRows,

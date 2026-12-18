@@ -2,7 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
-const production = ['errors', 'types', 'population', 'validate', 'graph', 'classify', 'index']
+const production = [
+  'errors',
+  'types',
+  'population',
+  'validate',
+  'graph',
+  'classify',
+  'simulate',
+  'rank',
+  'snapshot',
+  'index',
+]
 
 test('production engine modules do not import the oracle or Forge dependencies', () => {
   for (const name of production) {
@@ -15,7 +26,7 @@ test('production engine modules do not import the oracle or Forge dependencies',
 
 test('the reference oracle stays independent of the production engine', () => {
   const source = readFileSync('src/engine/reference.ts', 'utf8')
-  for (const name of ['errors', 'population', 'validate', 'graph', 'classify']) {
+  for (const name of ['errors', 'population', 'validate', 'graph', 'classify', 'simulate', 'rank', 'snapshot']) {
     assert.doesNotMatch(source, new RegExp(`from ['"]\\./${name}(?:\\.ts)?['"]`))
   }
 })
