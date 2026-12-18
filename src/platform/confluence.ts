@@ -6,6 +6,7 @@ import {
   requestWithRetry,
   textOf,
   type EndpointRequest,
+  type ExtractedText,
   type HttpResponse,
 } from './http'
 
@@ -38,6 +39,7 @@ export type ConfluenceEvidence = ConfluencePageMeta & {
   evidenceClass: 'contextual'
   representation: string
   text: string
+  complete: boolean
 }
 
 export type ConfluenceAdapter = {
@@ -70,8 +72,10 @@ export function createConfluenceAdapter(
 
   return {
     async getPageMeta(pageId) {
-      const response = await send(exactPageId(pageId), false)
+      const id = exactPageId(pageId)
+      const response = await send(id, false)
       const page = parsePage(response.body)
+      if (page.id !== id) throw new ConfluenceError('invalid')
       return {
         id: page.id,
         title: page.title,
@@ -83,9 +87,12 @@ export function createConfluenceAdapter(
     },
 
     async getPage(pageId) {
-      const response = await send(exactPageId(pageId), true)
+      const id = exactPageId(pageId)
+      const response = await send(id, true)
       const page = parsePage(response.body)
+      if (page.id !== id) throw new ConfluenceError('invalid')
       if (!page.storage) throw new ConfluenceError('unavailable')
+      const extracted = storageToText(page.storage.value, maxTextLength)
       return {
         id: page.id,
         title: page.title,
@@ -97,7 +104,8 @@ export function createConfluenceAdapter(
         mode: 'live',
         evidenceClass: 'contextual',
         representation: page.storage.representation,
-        text: storageToText(page.storage.value, maxTextLength),
+        text: extracted.text,
+        complete: extracted.complete,
       }
     },
   }
@@ -143,7 +151,7 @@ function parsePage(body: unknown): {
   const title = textOf(body.title, 512) ?? ''
   const versionObject = isRecord(body.version) ? body.version : null
   const version =
-    typeof versionObject?.number === 'number' && Number.isSafeInteger(versionObject.number) && versionObject.number >= 0
+    typeof versionObject?.number === 'number' && Number.isSafeInteger(versionObject.number) && versionObject.number >= 1
       ? versionObject.number
       : null
   if (!id || version === null) throw new ConfluenceError('unavailable')
@@ -171,9 +179,13 @@ function safeRelativePath(value: string): string | null {
 
 // Converts Confluence storage HTML to plain text. Tags and script/style bodies
 // are removed, entities decoded and the result bounded. Callers must render
-// the result as text, never as HTML.
-export function storageToText(storage: string, maxLength = 20000): string {
-  const input = storage.length > 1_000_000 ? storage.slice(0, 1_000_000) : storage
+// the result as text, never as HTML. `complete` is false whenever an input or
+// output bound hid part of the document, so truncated text is never evidence.
+export function storageToText(storage: string, maxLength = 20000): ExtractedText {
+  const limit = Number.isSafeInteger(maxLength) && maxLength > 0 ? maxLength : 0
+  const inputLimit = 1_000_000
+  const completeInput = storage.length <= inputLimit
+  const input = completeInput ? storage : storage.slice(0, inputLimit)
   const withoutBlocks = input
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<\s*(script|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ')
@@ -188,7 +200,12 @@ export function storageToText(storage: string, maxLength = 20000): string {
     .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
-  return Array.from(normalized).slice(0, maxLength).join('')
+  if (limit === 0) return {text: '', complete: false}
+  const chars = Array.from(normalized)
+  return {
+    text: chars.slice(0, limit).join(''),
+    complete: completeInput && chars.length <= limit,
+  }
 }
 
 const ENTITIES: Record<string, string> = {

@@ -43,7 +43,7 @@ export function jiraRoute(route: RouteBuilder, endpoint: JiraEndpoint): ProductR
     case 'issueTypes':
       return route`/rest/api/3/issue/createmeta/${segment(endpoint.projectKey, PROJECT_KEY)}/issuetypes?maxResults=100&startAt=${startAt(endpoint.startAt)}`
     case 'issue':
-      return route`/rest/api/3/issue/${segment(endpoint.issueKey, ISSUE_KEY)}?fields=summary,issuetype,project`
+      return route`/rest/api/3/issue/${segment(endpoint.issueKey, ISSUE_KEY)}?fields=summary,issuetype,project,description,updated,labels`
     default:
       throw new EndpointError()
   }

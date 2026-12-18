@@ -48,6 +48,67 @@ export function memoryKv(initial = {}) {
   return kv
 }
 
+const defectText = [
+  'Record ID: DEF-01',
+  'Dataset version: v1',
+  'Supplier ID: S1',
+  'Part ID: BC-BOLT',
+  'Lot ID: 4471',
+  'Status: recorded',
+  'Claim: Rejected brake-caliper bolts',
+].join('\n')
+
+const pageText = {
+  123: [
+    'Record ID: SOP-01',
+    'Dataset version: v1',
+    'Kind: sop',
+    'Part ID: BC-BOLT',
+    'Status: recorded',
+    'Claim: Inspection procedure for brake-caliper bolts',
+  ].join('\n'),
+  456: [
+    'Record ID: CO-017',
+    'Dataset version: v1',
+    'Kind: change',
+    'Part ID: BC-BOLT',
+    'Supplier ID: S1',
+    'Lot ID: 4472',
+    'Assembly ID: A-103',
+    'Batch ID: B-202',
+    'Status: approved',
+    'Approver ID: ENG-02',
+    'Approved at: 2026-12-16T10:00:00Z',
+    'Effective from: 2026-12-17T00:00:00Z',
+    'Effective until: 2026-12-17T23:59:59Z',
+    'Claim: A-103 permits lot 4472. Installation unverified.',
+  ].join('\n'),
+  789: [
+    'Record ID: DEV-042',
+    'Dataset version: v1',
+    'Kind: deviation',
+    'Part ID: BC-BOLT',
+    'Supplier ID: S1',
+    'Lot ID: 4472',
+    'Assembly ID: A-103',
+    'Batch ID: B-202',
+    'Status: approved',
+    'Approver ID: QA-01',
+    'Approved at: 2026-12-15T10:00:00Z',
+    'Effective from: 2026-12-17T00:00:00Z',
+    'Effective until: 2026-12-17T23:59:59Z',
+    'Claim: A-103 permits lot 4472. Installation unverified.',
+  ].join('\n'),
+  999: [
+    'Record ID: CO-018',
+    'Dataset version: v1',
+    'Kind: change',
+    'Part ID: BC-BOLT',
+    'Status: recorded',
+    'Claim: Alternate change order.',
+  ].join('\n'),
+}
+
 export function jiraAdapter(overrides = {}) {
   const base = {
     async getProject(key) {
@@ -60,7 +121,19 @@ export function jiraAdapter(overrides = {}) {
       return {id: String(id), name: 'Bug', subtask: false}
     },
     async getIssue(key) {
-      return {id: '20001', key, summary: 'Synthetic defect', issueTypeId: '10000', projectKey: 'RIQ'}
+      return {
+        id: '20001',
+        key,
+        summary: 'Synthetic defect',
+        issueTypeId: '10000',
+        projectId: '10001',
+        projectKey: 'RIQ',
+        description: defectText,
+        descriptionComplete: true,
+        updated: '2026-12-17T10:00:00.000+0000',
+        version: '2026-12-17T10:00:00.000+0000',
+        labels: ['recalliq', 'v1'],
+      }
     },
   }
   return {...base, ...overrides}
@@ -83,7 +156,8 @@ export function confluenceAdapter(overrides = {}) {
         mode: 'live',
         evidenceClass: 'contextual',
         representation: 'storage',
-        text: 'Text',
+        text: pageText[id] ?? pageText[123],
+        complete: true,
       }
     },
   }

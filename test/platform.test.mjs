@@ -298,6 +298,7 @@ test('jira adapter reads every endpoint through safe route templates', async () 
 
 test('jira adapter maps access denial, missing resources and outages', async () => {
   for (const [status, kind] of [
+    [401, 'forbidden'],
     [403, 'forbidden'],
     [404, 'not_found'],
     [500, 'unavailable'],
@@ -420,6 +421,7 @@ test('confluence adapter reads exact page IDs and extracts safe text', async () 
 
 test('confluence adapter maps denial, missing pages, outages and bad IDs', async () => {
   for (const [status, kind] of [
+    [401, 'forbidden'],
     [403, 'forbidden'],
     [404, 'not_found'],
     [500, 'unavailable'],
@@ -468,9 +470,11 @@ test('confluence adapter preserves platform consent errors', async () => {
 })
 
 test('storageToText decodes entities, removes markup and bounds length', () => {
-  const text = storageToText('<p>&lt;b&gt;not a tag&lt;/b&gt; &#65; &#x42;</p><style>x</style><ul><li>one</li></ul>', 1000)
-  assert.equal(text, '<b>not a tag</b> A B\n- one')
-  assert.equal(storageToText('<p>abcdef</p>', 3), 'abc')
+  const extracted = storageToText('<p>&lt;b&gt;not a tag&lt;/b&gt; &#65; &#x42;</p><style>x</style><ul><li>one</li></ul>', 1000)
+  assert.equal(extracted.text, '<b>not a tag</b> A B\n- one')
+  assert.equal(extracted.complete, true)
+  assert.equal(storageToText('<p>abcdef</p>', 3).text, 'abc')
+  assert.equal(storageToText('<p>abcdef</p>', 3).complete, false)
 })
 
 test('evidence classification requires explicit physical verification', () => {
