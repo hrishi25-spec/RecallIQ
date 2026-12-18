@@ -1,0 +1,30 @@
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+  id: ari:cloud:ecosystem::app/df788e02-7c6f-4f90-989d-8265a84bda39
+modules:
+  jira:globalPage:
+    - key: recalliq-investigation
+      title: RecallIQ
+      resource: dashboard
+      resolver:
+        function: backend
+  function:
+    - key: backend
+      handler: index.handler
+resources:
+  - key: dashboard
+    path: static/ui/dist
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+    - read:page:confluence
