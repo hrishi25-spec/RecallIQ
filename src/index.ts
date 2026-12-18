@@ -1,10 +1,93 @@
 import Resolver from '@forge/resolver'
-import {randomUUID} from 'node:crypto'
-import type {API,Reply} from './shared/contracts'
-const resolver=new Resolver()
-const names:Record<keyof API,true>={status:true,setupDemo:true,investigate:true,explain:true,simulate:true,previewAction:true,createAction:true,commitEvidence:true,history:true}
-// Intentionally fail closed while adapters and authorization are pending.
-for(const name of Object.keys(names)){
- resolver.define(name,():Reply<never>=>({ok:false,code:'NOT_READY',requestId:randomUUID(),warnings:[],recovery:'Phase 4 preview. Live resolvers are not configured.'}))
+import {asUser, authorize, getAppContext, route} from '@forge/api'
+import {kvs} from '@forge/kvs'
+import {reviewerAllowlist} from './platform/auth'
+import {createConfluenceAdapter, ConfluenceError, type ConfluenceRequest} from './platform/confluence'
+import {confluenceRoute, jiraRoute, type ConfluenceEndpoint, type JiraEndpoint} from './platform/endpoints'
+import type {HttpResponse} from './platform/http'
+import {createJiraAdapter, JiraError, type JiraPermissionChecker, type JiraRequest} from './platform/jira'
+import {createResolvers, type ResolverRequest} from './platform/resolvers'
+import {PlatformStore, type KV} from './platform/store'
+
+// Forge bindings. This is the only module that touches the Forge SDK; the
+// platform modules stay dependency-injected and testable.
+
+type ForgeResponse = {
+  status: number
+  ok: boolean
+  headers: {forEach: (callback: (value: string, key: string) => void) => void}
+  text: () => Promise<string>
 }
-export const handler=resolver.getDefinitions()
+
+async function toHttpResponse(response: ForgeResponse): Promise<HttpResponse> {
+  const headers: Record<string, string> = {}
+  response.headers.forEach((value, key) => {
+    headers[key.toLowerCase()] = value
+  })
+  const text = await response.text()
+  let body: unknown = null
+  if (text) {
+    try {
+      body = JSON.parse(text)
+    } catch {
+      body = null
+    }
+  }
+  return {status: response.status, ok: response.ok, headers, body}
+}
+
+const jiraRequest: JiraRequest = async (endpoint: JiraEndpoint) => {
+  let url
+  try {
+    url = jiraRoute(route, endpoint)
+  } catch {
+    throw new JiraError('invalid')
+  }
+  return toHttpResponse(await asUser().requestJira(url, {headers: {Accept: 'application/json'}}))
+}
+
+const confluenceRequest: ConfluenceRequest = async (endpoint: ConfluenceEndpoint) => {
+  let url
+  try {
+    url = confluenceRoute(route, endpoint)
+  } catch {
+    throw new ConfluenceError('invalid')
+  }
+  return toHttpResponse(await asUser().requestConfluence(url, {headers: {Accept: 'application/json'}}))
+}
+
+const canCreate: JiraPermissionChecker = async (projectId) => {
+  // @forge/api returns permission methods at runtime; its declaration narrows
+  // the result to a bare record, so the shape is restated here.
+  const checks = authorize().onJiraProject(projectId) as unknown as {
+    canCreateIssues?: () => Promise<boolean>
+  }
+  return (await checks.canCreateIssues?.()) === true
+}
+
+const kv: KV = {
+  get: <T>(key: string) => kvs.get<T>(key),
+  set: <T>(key: string, value: T, options?: {keyPolicy?: 'OVERRIDE' | 'FAIL_IF_EXISTS'}) =>
+    options?.keyPolicy ? kvs.set(key, value, {keyPolicy: options.keyPolicy}) : kvs.set(key, value),
+}
+
+const resolvers = createResolvers({
+  store: (installationId) => new PlatformStore(kv, installationId),
+  jira: createJiraAdapter(jiraRequest, {canCreate}),
+  confluence: createConfluenceAdapter(confluenceRequest),
+  reviewers: reviewerAllowlist(process.env.RECALLIQ_REVIEWER_ACCOUNT_IDS),
+  installationId: () => {
+    try {
+      return getAppContext().installationAri.installationId
+    } catch {
+      return undefined
+    }
+  },
+})
+
+const resolver = new Resolver()
+for (const [name, handler] of Object.entries(resolvers)) {
+  resolver.define(name, (request) => handler(request as ResolverRequest))
+}
+
+export const handler = resolver.getDefinitions()

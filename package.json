@@ -6,7 +6,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --import ./test/register.mjs --test test/*.test.mjs",
     "check": "tsc -p tsconfig.json --noEmit",
     "build:ui": "npm --prefix static/ui run build"
   },
