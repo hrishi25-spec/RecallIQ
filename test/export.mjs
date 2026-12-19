@@ -1,12 +1,15 @@
-import {fixture} from '../src/engine/fixture.ts'
-import {classify} from '../src/engine/classify.ts'
-import {createRevisionSnapshot} from '../src/engine/snapshot.ts'
-import {
-  investigate,
-  investigationSourceVersions,
-  simulateRevision,
-} from '../src/engine/investigate.ts'
+import {register} from 'node:module'
 import {writeFileSync} from 'node:fs'
+
+// Backend source uses extensionless relative imports for the Forge bundler.
+// Register the same test resolver so this script still runs under bare Node.
+register('./loader.mjs', import.meta.url)
+const {fixture} = await import('../src/engine/fixture.ts')
+const {classify} = await import('../src/engine/classify.ts')
+const {createRevisionSnapshot} = await import('../src/engine/snapshot.ts')
+const {investigate, investigationSourceVersions, simulateRevision} = await import(
+  '../src/engine/investigate.ts'
+)
 
 const dataset = fixture()
 const lot = {supplierId: 'S1', partId: 'BC-BOLT', lotId: '4471', datasetVersion: 'v1'}

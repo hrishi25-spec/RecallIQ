@@ -1,4 +1,4 @@
-import type {Failure} from '../shared/contracts.ts'
+import type {Failure} from '../shared/contracts'
 
 export type EngineFailure = Extract<
   Failure,

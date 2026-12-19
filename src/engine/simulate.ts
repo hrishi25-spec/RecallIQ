@@ -1,12 +1,12 @@
-import type {Dataset, Diff, Lot, RecordRow} from '../shared/contracts.ts'
+import type {Dataset, Diff, Lot, RecordRow} from '../shared/contracts'
 import {
   classifyPrepared,
   prepare,
   type ClassifyOptions,
   type PreparedDataset,
-} from './classify.ts'
-import {EngineError} from './errors.ts'
-import type {Classification, GapModel, UnitId} from './types.ts'
+} from './classify'
+import {EngineError} from './errors'
+import type {Classification, GapModel, UnitId} from './types'
 
 export type Simulation = Diff & {simulation: true}
 

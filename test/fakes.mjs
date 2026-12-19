@@ -174,12 +174,13 @@ export function resolverDeps({
 } = {}) {
   let counter = 0
   return {
+    kv,
+    now,
     store: (id) => new PlatformStore(kv, id, now),
     jira,
     confluence,
     reviewers: new Set(reviewers),
     installationId,
     newRequestId: () => `req-${++counter}`,
-    now,
   }
 }

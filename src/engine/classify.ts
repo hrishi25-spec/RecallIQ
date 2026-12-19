@@ -1,7 +1,7 @@
-import type {Batch, Counts, Dataset, Location, Lot, RecordRow, State} from '../shared/contracts.ts'
-import {EngineError} from './errors.ts'
-import {buildGraph, trace, unitNode, type PhysicalGraph} from './graph.ts'
-import {expandPopulation} from './population.ts'
+import type {Batch, Counts, Dataset, Location, Lot, RecordRow, State} from '../shared/contracts'
+import {EngineError} from './errors'
+import {buildGraph, trace, unitNode, type PhysicalGraph} from './graph'
+import {expandPopulation} from './population'
 import type {
   Classification,
   GapModel,
@@ -10,14 +10,14 @@ import type {
   Unit,
   UnitClassification,
   UnitId,
-} from './types.ts'
+} from './types'
 import {
   candidateAppliesToUnit,
   evidenceStatus,
   resolveActiveRows,
   validateDataset,
   validateQuery,
-} from './validate.ts'
+} from './validate'
 
 export const RULE_VERSION = 'v1'
 

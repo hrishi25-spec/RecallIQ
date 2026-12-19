@@ -1,13 +1,13 @@
-import type {Batch, Counts, Dataset, Diff, Location, Lot, State} from '../shared/contracts.ts'
+import type {Batch, Counts, Dataset, Diff, Location, Lot, State} from '../shared/contracts'
 import {
   classifyPrepared,
   prepare,
   RULE_VERSION,
-} from './classify.ts'
-import {EngineError, StaleRevisionError} from './errors.ts'
-import {unitId} from './population.ts'
-import type {Classification, GapModel, UnitClassification, UnitId} from './types.ts'
-import {linkedPhysicalSources} from './validate.ts'
+} from './classify'
+import {EngineError, StaleRevisionError} from './errors'
+import {unitId} from './population'
+import type {Classification, GapModel, UnitClassification, UnitId} from './types'
+import {linkedPhysicalSources} from './validate'
 
 export type DecodedUnitState = {
   batchId: string
