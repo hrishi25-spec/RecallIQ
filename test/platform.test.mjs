@@ -6,7 +6,7 @@ import {fixture} from '../src/engine/fixture.ts'
 import {apiSchemas, configInput, parseInput} from '../src/platform/schemas.ts'
 import {isReviewer, readTrustedContext, reviewerAllowlist} from '../src/platform/auth.ts'
 import {CONFIG_KEY, DATA_KEY, dataSeed, PlatformStore} from '../src/platform/store.ts'
-import {createJiraAdapter, JiraError} from '../src/platform/jira.ts'
+import {createJiraAdapter, JiraError, JiraWriteError} from '../src/platform/jira.ts'
 import {ConfluenceError, createConfluenceAdapter, storageToText} from '../src/platform/confluence.ts'
 import {classifySource, partIdEquals, partTokenMatches} from '../src/platform/evidence.ts'
 import {confluenceRoute, jiraRoute} from '../src/platform/endpoints.ts'
@@ -495,4 +495,149 @@ test('part matching requires an exact token', () => {
   }
   assert.equal(partIdEquals('BC-BOLT', 'BC-BOLT'), true)
   assert.equal(partIdEquals('BC-BOLT', 'BC-BOLT-2'), false)
+})
+
+test('jira action routes are fixed templates', () => {
+  assert.equal(jiraRoute(route, {kind: 'createIssue'}).value, '/rest/api/3/issue')
+  assert.equal(jiraRoute(route, {kind: 'searchJql'}).value, '/rest/api/3/search/jql')
+})
+
+const actionInput = {
+  projectId: '10001',
+  projectKey: 'RIQ',
+  issueTypeId: '10000',
+  summary: 'RecallIQ evidence BC-BOLT lot 4471 EC-001',
+  description: {type: 'doc', version: 1, content: []},
+  labels: ['recalliq', 'recalliq-0123456789abcdef'],
+}
+
+test('jira adapter creates one issue with server-shaped fields', async () => {
+  const calls = []
+  const jira = createJiraAdapter(
+    async (endpoint, options) => {
+      calls.push({endpoint, options})
+      return response(201, {id: '30001', key: 'RIQ-101'})
+    },
+    {canCreate: async () => true}
+  )
+  assert.deepEqual(await jira.createIssue(actionInput), {id: '30001', key: 'RIQ-101'})
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].endpoint.kind, 'createIssue')
+  assert.equal(calls[0].options.method, 'POST')
+  assert.deepEqual(calls[0].options.body.fields.project, {id: '10001'})
+  assert.deepEqual(calls[0].options.body.fields.issuetype, {id: '10000'})
+  assert.deepEqual(calls[0].options.body.fields.labels, actionInput.labels)
+})
+
+test('jira issue creation is never retried and never treats ambiguity as success', async () => {
+  let calls = 0
+  const limited = createJiraAdapter(
+    async () => {
+      calls++
+      return response(429, {}, {'retry-after': '1'})
+    },
+    {canCreate: async () => true}
+  )
+  await assert.rejects(
+    () => limited.createIssue(actionInput),
+    (error) => error instanceof JiraWriteError && error.kind === 'rate_limited'
+  )
+  assert.equal(calls, 1)
+
+  const broken = createJiraAdapter(
+    async () => {
+      calls++
+      return response(500)
+    },
+    {canCreate: async () => true}
+  )
+  await assert.rejects(
+    () => broken.createIssue(actionInput),
+    (error) => error instanceof JiraWriteError && error.kind === 'unknown'
+  )
+
+  const timeout = createJiraAdapter(
+    async () => {
+      throw new Error('socket timeout')
+    },
+    {canCreate: async () => true}
+  )
+  await assert.rejects(
+    () => timeout.createIssue(actionInput),
+    (error) => error instanceof JiraWriteError && error.kind === 'unknown'
+  )
+  assert.equal(calls, 2)
+})
+
+test('jira adapter searches the enhanced JQL endpoint with bounded parameters', async () => {
+  const calls = []
+  const jql = 'project = "RIQ" AND labels = "recalliq-0123456789abcdef"'
+  const jira = createJiraAdapter(
+    async (endpoint, options) => {
+      calls.push({endpoint, options})
+      return response(200, {
+        issues: [
+          {
+            id: '1',
+            key: 'RIQ-1',
+            fields: {
+              project: {id: '10001', key: 'RIQ'},
+              issuetype: {id: '10000'},
+              labels: ['recalliq-0123456789abcdef'],
+              summary: 'RecallIQ evidence',
+            },
+          },
+        ],
+        nextPageToken: 'next-token',
+        isLast: false,
+      })
+    },
+    {canCreate: async () => true}
+  )
+  const page = await jira.searchIssues({
+    jql,
+    fields: ['project', 'issuetype', 'labels', 'summary'],
+    maxResults: 50,
+  })
+  assert.equal(page.issues.length, 1)
+  assert.equal(page.issues[0].projectId, '10001')
+  assert.equal(page.nextPageToken, 'next-token')
+  assert.equal(page.isLast, false)
+  assert.equal(calls[0].endpoint.kind, 'searchJql')
+  assert.equal(calls[0].options.method, 'POST')
+  assert.equal(calls[0].options.body.jql, jql)
+  assert.equal(calls[0].options.body.maxResults, 50)
+})
+
+test('jira search rejects malformed responses and caller-shaped JQL', async () => {
+  const jira = createJiraAdapter(async () => response(200, {issues: [{key: 'not-an-issue'}]}), {
+    canCreate: async () => true,
+  })
+  await assert.rejects(
+    () => jira.searchIssues({jql: 'project = "RIQ"', fields: ['labels'], maxResults: 10}),
+    (error) => error instanceof JiraError && error.kind === 'unavailable'
+  )
+  await assert.rejects(
+    () => jira.searchIssues({jql: 'project = "RIQ"\u0000', fields: ['labels'], maxResults: 10}),
+    (error) => error instanceof JiraError && error.kind === 'invalid'
+  )
+  await assert.rejects(
+    () => jira.searchIssues({jql: 'project = "RIQ"', fields: ['labels'], maxResults: 101}),
+    (error) => error instanceof JiraError && error.kind === 'invalid'
+  )
+})
+
+test('enhanced JQL search does not certify incomplete or contradictory pagination', async () => {
+  for (const body of [
+    {issues: [], isLast: false},
+    {issues: [], isLast: true, nextPageToken: 'next'},
+    {issues: [], isLast: false, nextPageToken: 123},
+    {issues: []},
+  ]) {
+    const jira = createJiraAdapter(async () => response(200, body), {canCreate: async () => true})
+    await assert.rejects(
+      () => jira.searchIssues({jql: 'project = "RIQ"', fields: ['labels'], maxResults: 10}),
+      error => error instanceof JiraError && error.kind === 'unavailable'
+    )
+  }
 })

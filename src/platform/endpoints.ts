@@ -10,6 +10,8 @@ export type JiraEndpoint =
   | {kind: 'project'; projectKey: string}
   | {kind: 'issueTypes'; projectKey: string; startAt: number}
   | {kind: 'issue'; issueKey: string}
+  | {kind: 'createIssue'}
+  | {kind: 'searchJql'}
 
 export type ConfluenceEndpoint = {kind: 'pageMeta'; pageId: string} | {kind: 'page'; pageId: string}
 
@@ -44,6 +46,10 @@ export function jiraRoute(route: RouteBuilder, endpoint: JiraEndpoint): ProductR
       return route`/rest/api/3/issue/createmeta/${segment(endpoint.projectKey, PROJECT_KEY)}/issuetypes?maxResults=100&startAt=${startAt(endpoint.startAt)}`
     case 'issue':
       return route`/rest/api/3/issue/${segment(endpoint.issueKey, ISSUE_KEY)}?fields=summary,issuetype,project,description,updated,labels`
+    case 'createIssue':
+      return route`/rest/api/3/issue`
+    case 'searchJql':
+      return route`/rest/api/3/search/jql`
     default:
       throw new EndpointError()
   }

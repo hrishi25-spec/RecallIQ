@@ -187,5 +187,87 @@ export const revisionRecordSchema = z.strictObject({
   integrity: digest,
 })
 
+const actionIdentity = z.string().regex(/^ACT-[a-f0-9]{16}$/)
+const correlationId = z.string().regex(/^recalliq-[a-f0-9]{16}$/)
+const previewToken = z.string().regex(/^[a-f0-9]{48}$/)
+const claimId = z.string().regex(/^[a-f0-9]{32}$/)
+const adfBlock = z.strictObject({
+  kind: z.enum(['heading', 'paragraph', 'bullet']),
+  text: boundedText(2000),
+})
+const labels = z.array(token(255)).min(1).max(10)
+
+// Immutable preview, reservation and result records. Each carries installation
+// identity, canonical action identity and an integrity checksum; none is ever
+// overwritten.
+export const previewRecordSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  kind: z.literal('preview'),
+  installationId,
+  token: previewToken,
+  accountId: z.string().min(1).max(128),
+  action,
+  investigationId: token(128),
+  revision,
+  projectId: token(64),
+  projectKey,
+  issueTypeId: token(64),
+  issueTypeName: z.string().min(1).max(256),
+  actionIdentity,
+  correlationId,
+  summary: boundedText(255),
+  blocks: z.array(adfBlock).min(1).max(200),
+  description: z.unknown(),
+  bodyText: boundedText(20000),
+  labels,
+  createdAt: iso,
+  expiresAt: iso,
+  reconcileOnly: z.boolean(),
+  integrity: digest,
+})
+
+export const actionReservationSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  kind: z.literal('action'),
+  installationId,
+  actionIdentity,
+  correlationId,
+  action,
+  investigationId: token(128),
+  revision,
+  projectId: token(64),
+  projectKey,
+  issueTypeId: token(64),
+  issueTypeName: z.string().min(1).max(256),
+  summary: boundedText(255),
+  descriptionDigest: digest,
+  labels,
+  claimId,
+  accountId: z.string().min(1).max(128),
+  at: iso,
+  integrity: digest,
+})
+
+export const actionResultSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  kind: z.literal('result'),
+  installationId,
+  actionIdentity,
+  correlationId,
+  issueId: token(64),
+  issueKey,
+  issueTypeId: token(64),
+  projectId: token(64),
+  projectKey,
+  summary: boundedText(255),
+  labels,
+  status: z.enum(['created', 'verified']),
+  at: iso,
+  integrity: digest,
+})
+
 export type ConfigRecord = z.infer<typeof configRecordSchema>
 export type DataRecord = z.infer<typeof dataRecordSchema>
+export type PreviewRecord = z.infer<typeof previewRecordSchema> & {description: unknown}
+export type ActionReservation = z.infer<typeof actionReservationSchema>
+export type ActionResult = z.infer<typeof actionResultSchema>

@@ -117,7 +117,7 @@ export function jiraAdapter(overrides = {}) {
     async getPermissions() {
       return {create: true}
     },
-    async findIssueType(id) {
+    async findIssueType(_projectKey, id) {
       return {id: String(id), name: 'Bug', subtask: false}
     },
     async getIssue(key) {
@@ -134,6 +134,12 @@ export function jiraAdapter(overrides = {}) {
         version: '2026-12-17T10:00:00.000+0000',
         labels: ['recalliq', 'v1'],
       }
+    },
+    async createIssue(input) {
+      return {id: '30001', key: 'RIQ-100', summary: input.summary}
+    },
+    async searchIssues() {
+      return {issues: [], nextPageToken: null, isLast: true}
     },
   }
   return {...base, ...overrides}

@@ -5,7 +5,13 @@ import {reviewerAllowlist} from './platform/auth'
 import {createConfluenceAdapter, ConfluenceError, type ConfluenceRequest} from './platform/confluence'
 import {confluenceRoute, jiraRoute, type ConfluenceEndpoint, type JiraEndpoint} from './platform/endpoints'
 import type {HttpResponse} from './platform/http'
-import {createJiraAdapter, JiraError, type JiraPermissionChecker, type JiraRequest} from './platform/jira'
+import {
+  createJiraAdapter,
+  JiraError,
+  type JiraPermissionChecker,
+  type JiraRequest,
+  type JiraRequestOptions,
+} from './platform/jira'
 import {createResolvers, type ResolverRequest} from './platform/resolvers'
 import {PlatformStore, type KV} from './platform/store'
 
@@ -36,14 +42,23 @@ async function toHttpResponse(response: ForgeResponse): Promise<HttpResponse> {
   return {status: response.status, ok: response.ok, headers, body}
 }
 
-const jiraRequest: JiraRequest = async (endpoint: JiraEndpoint) => {
+const jiraRequest: JiraRequest = async (endpoint: JiraEndpoint, options: JiraRequestOptions = {}) => {
   let url
   try {
     url = jiraRoute(route, endpoint)
   } catch {
     throw new JiraError('invalid')
   }
-  return toHttpResponse(await asUser().requestJira(url, {headers: {Accept: 'application/json'}}))
+  const headers: Record<string, string> = {Accept: 'application/json'}
+  const init: {method: string; headers: Record<string, string>; body?: string} = {
+    method: options.method ?? 'GET',
+    headers,
+  }
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    init.body = JSON.stringify(options.body)
+  }
+  return toHttpResponse(await asUser().requestJira(url, init))
 }
 
 const confluenceRequest: ConfluenceRequest = async (endpoint: ConfluenceEndpoint) => {
@@ -67,8 +82,15 @@ const canCreate: JiraPermissionChecker = async (projectId) => {
 
 const kv: KV = {
   get: <T>(key: string) => kvs.get<T>(key),
-  set: <T>(key: string, value: T, options?: {keyPolicy?: 'OVERRIDE' | 'FAIL_IF_EXISTS'}) =>
-    options?.keyPolicy ? kvs.set(key, value, {keyPolicy: options.keyPolicy}) : kvs.set(key, value),
+  set: <T>(key: string, value: T, options?: {keyPolicy?: 'OVERRIDE' | 'FAIL_IF_EXISTS'; ttl?: {value: number; unit: 'SECONDS' | 'MINUTES' | 'HOURS' | 'DAYS'}}) => {
+    if (options?.keyPolicy) {
+      return kvs.set(key, value, {
+        keyPolicy: options.keyPolicy,
+        ...(options.ttl ? {ttl: options.ttl} : {}),
+      })
+    }
+    return options?.ttl ? kvs.set(key, value, {ttl: options.ttl}) : kvs.set(key, value)
+  },
 }
 
 const resolvers = createResolvers({
