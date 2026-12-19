@@ -4,18 +4,29 @@ import {EngineError} from '../engine/errors'
 import {projectRevisionSnapshot} from '../engine/investigate'
 import {validateRevisionSnapshot, type RevisionSnapshot} from '../engine/snapshot'
 import {
+  actionReservationSchema,
+  actionResultSchema,
   configRecordSchema,
   dataRecordSchema,
+  previewRecordSchema,
   revisionRecordSchema,
+  type ActionReservation,
+  type ActionResult,
   type ConfigRecord,
   type DataRecord,
+  type PreviewRecord,
 } from './schemas'
 
 // Installation-isolated Forge KVS persistence. Every write is create-only:
 // configuration and demo data are immutable once published.
+export type KVTtl = {value: number; unit: 'SECONDS' | 'MINUTES' | 'HOURS' | 'DAYS'}
 export type KV = {
   get<T>(key: string): Promise<T | undefined>
-  set<T>(key: string, value: T, options?: {keyPolicy?: 'OVERRIDE' | 'FAIL_IF_EXISTS'}): Promise<void>
+  set<T>(
+    key: string,
+    value: T,
+    options?: {keyPolicy?: 'OVERRIDE' | 'FAIL_IF_EXISTS'; ttl?: KVTtl}
+  ): Promise<void>
 }
 
 export type StoreErrorCode = 'CONFLICT' | 'STORAGE' | 'INTEGRITY' | 'OVERSIZE' | 'UNCERTAIN'
@@ -52,6 +63,23 @@ export type StoredRevision = {
 }
 
 const INVESTIGATION_ID = /^INV-[a-f0-9]{16}$/
+const ACTION_ID = /^ACT-[a-f0-9]{16}$/
+const PREVIEW_TOKEN = /^[a-f0-9]{48}$/
+
+export function previewKey(token: string): string {
+  if (!PREVIEW_TOKEN.test(token)) throw new StoreError('INTEGRITY')
+  return `preview:${token}`
+}
+
+export function actionKey(identity: string): string {
+  if (!ACTION_ID.test(identity)) throw new StoreError('INTEGRITY')
+  return `action:${identity}`
+}
+
+export function resultKey(identity: string): string {
+  if (!ACTION_ID.test(identity)) throw new StoreError('INTEGRITY')
+  return `result:${identity}`
+}
 
 export function investigationId(lot: Lot): string {
   const canonical = [lot.supplierId, lot.partId, lot.lotId.trim(), lot.datasetVersion]
@@ -161,6 +189,12 @@ export function datasetDigestOf(
     ranges: record.ranges,
     sourceVersions: record.sourceVersions,
   })
+}
+
+function withoutIntegrity<T extends {integrity: string}>(record: T): Omit<T, 'integrity'> {
+  const {integrity, ...rest} = record
+  void integrity
+  return rest
 }
 
 function revisionIntegrity(record: Omit<StoredRevision, 'integrity'>): string {
@@ -422,6 +456,148 @@ export class PlatformStore {
       throw error
     }
     return {...record, snapshot}
+  }
+
+  async readPreview(token: string): Promise<PreviewRecord | null> {
+    if (!PREVIEW_TOKEN.test(token)) return null
+    const raw = await this.read(previewKey(token))
+    return raw === undefined ? null : this.parsePreview(raw, token)
+  }
+
+  async createPreview(record: Omit<PreviewRecord, 'integrity'>): Promise<'created' | 'reconciled'> {
+    const full = {...record, integrity: digestOf(record)} as PreviewRecord
+    this.parsePreview(full, record.token)
+    // Previews are worthless after their five-minute validity (plus a grace
+    // window for concurrent confirmation), so the KVS entry expires. The
+    // reservation and result records never expire.
+    const outcome = await this.createImmutable(
+      previewKey(record.token),
+      full,
+      (raw) => this.parsePreview(raw, record.token),
+      {value: 10, unit: 'MINUTES'}
+    )
+    // A random token collision means stored data is inconsistent; it is never
+    // resolved by overwriting the existing preview.
+    if (outcome === 'exists') throw new StoreError('INTEGRITY')
+    return outcome
+  }
+
+  async readActionReservation(identity: string): Promise<ActionReservation | null> {
+    if (!ACTION_ID.test(identity)) return null
+    const raw = await this.read(actionKey(identity))
+    return raw === undefined ? null : this.parseReservation(raw, identity)
+  }
+
+  async reserveAction(
+    record: Omit<ActionReservation, 'integrity'>
+  ): Promise<{state: 'created' | 'reconciled' | 'exists'; record: ActionReservation}> {
+    const full = {...record, integrity: digestOf(record)} as ActionReservation
+    this.parseReservation(full, record.actionIdentity)
+    const outcome = await this.createImmutable(actionKey(record.actionIdentity), full, (raw) =>
+      this.parseReservation(raw, record.actionIdentity)
+    )
+    if (outcome === 'exists') {
+      const existing = await this.readActionReservation(record.actionIdentity)
+      if (!existing) throw new StoreError('INTEGRITY')
+      return {state: 'exists', record: existing}
+    }
+    return {state: outcome, record: full}
+  }
+
+  async readActionResult(identity: string): Promise<ActionResult | null> {
+    if (!ACTION_ID.test(identity)) return null
+    const raw = await this.read(resultKey(identity))
+    return raw === undefined ? null : this.parseResult(raw, identity)
+  }
+
+  async createActionResult(
+    record: Omit<ActionResult, 'integrity'>
+  ): Promise<{state: 'created' | 'reconciled' | 'exists'; record: ActionResult}> {
+    const full = {...record, integrity: digestOf(record)} as ActionResult
+    this.parseResult(full, record.actionIdentity)
+    const outcome = await this.createImmutable(resultKey(record.actionIdentity), full, (raw) =>
+      this.parseResult(raw, record.actionIdentity)
+    )
+    if (outcome === 'exists') {
+      const existing = await this.readActionResult(record.actionIdentity)
+      if (!existing) throw new StoreError('INTEGRITY')
+      return {state: 'exists', record: existing}
+    }
+    return {state: outcome, record: full}
+  }
+
+  private parsePreview(raw: unknown, token: string): PreviewRecord {
+    const parsed = previewRecordSchema.safeParse(raw)
+    if (!parsed.success) throw new StoreError('INTEGRITY')
+    const record = parsed.data
+    if (record.installationId !== this.installationId || record.token !== token) {
+      throw new StoreError('INTEGRITY')
+    }
+    if (record.integrity !== digestOf(withoutIntegrity(record))) throw new StoreError('INTEGRITY')
+    if (
+      record.action.ref.investigationId !== record.investigationId ||
+      record.action.ref.revision !== record.revision ||
+      Date.parse(record.expiresAt) <= Date.parse(record.createdAt)
+    ) {
+      throw new StoreError('INTEGRITY')
+    }
+    return record
+  }
+
+  private parseReservation(raw: unknown, identity: string): ActionReservation {
+    const parsed = actionReservationSchema.safeParse(raw)
+    if (!parsed.success) throw new StoreError('INTEGRITY')
+    const record = parsed.data
+    if (
+      record.installationId !== this.installationId ||
+      record.actionIdentity !== identity ||
+      record.integrity !== digestOf(withoutIntegrity(record)) ||
+      record.action.ref.investigationId !== record.investigationId ||
+      record.action.ref.revision !== record.revision ||
+      !record.labels.includes(record.correlationId)
+    ) {
+      throw new StoreError('INTEGRITY')
+    }
+    return record
+  }
+
+  private parseResult(raw: unknown, identity: string): ActionResult {
+    const parsed = actionResultSchema.safeParse(raw)
+    if (!parsed.success) throw new StoreError('INTEGRITY')
+    const record = parsed.data
+    if (
+      record.installationId !== this.installationId ||
+      record.actionIdentity !== identity ||
+      record.integrity !== digestOf(withoutIntegrity(record)) ||
+      !record.labels.includes(record.correlationId)
+    ) {
+      throw new StoreError('INTEGRITY')
+    }
+    return record
+  }
+
+  private async createImmutable<T extends {integrity: string}>(
+    key: string,
+    value: T,
+    parse: (raw: unknown) => T,
+    ttl?: KVTtl
+  ): Promise<'created' | 'reconciled' | 'exists'> {
+    const bytes = new TextEncoder().encode(JSON.stringify(value)).length
+    if (bytes > MAX_RECORD_BYTES) throw new StoreError('OVERSIZE')
+    try {
+      await this.kv.set(key, value, {keyPolicy: 'FAIL_IF_EXISTS', ...(ttl ? {ttl} : {})})
+      return 'created'
+    } catch {
+      let current: unknown
+      try {
+        current = await this.kv.get(key)
+      } catch {
+        throw new StoreError('UNCERTAIN')
+      }
+      if (current === undefined) throw new StoreError('STORAGE')
+      const existing = parse(current)
+      return existing.integrity === value.integrity ? 'reconciled' : 'exists'
+    }
   }
 
   private configRecord(mapping: Config, mappingDigest: string, at: string): ConfigRecord {

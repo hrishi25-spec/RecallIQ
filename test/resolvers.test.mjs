@@ -565,7 +565,7 @@ test('corrupted configuration is never reported ready or regenerated', async () 
   assert.equal(kv.map.get(CONFIG_KEY).mapping.defectKey, 'RIQ-2')
 })
 
-test('remaining resolvers are authenticated, validated and NOT_READY', async () => {
+test('action resolvers are authenticated, validated and require setup', async () => {
   const handlers = createResolvers(resolverDeps())
   for (const [name, payload] of Object.entries(validPayloads)) {
     const reply = await call(handlers, name, payload)

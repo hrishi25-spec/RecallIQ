@@ -6,7 +6,6 @@ import {
   isRecord,
   requestWithRetry,
   textOf,
-  type EndpointRequest,
   type ExtractedText,
   type HttpResponse,
 } from './http'
@@ -25,7 +24,8 @@ export class JiraError extends Error {
   }
 }
 
-export type JiraRequest = EndpointRequest<JiraEndpoint>
+export type JiraRequestOptions = {method?: 'GET' | 'POST'; body?: unknown}
+export type JiraRequest = (endpoint: JiraEndpoint, options?: JiraRequestOptions) => Promise<HttpResponse>
 export type JiraProject = {id: string; key: string; name: string}
 export type JiraPermissionResult = {create: boolean}
 export type JiraIssueType = {id: string; name: string; subtask: boolean}
@@ -44,11 +44,56 @@ export type JiraIssue = {
 }
 export type JiraPermissionChecker = (projectId: string) => Promise<boolean>
 
+export type JiraCreateInput = {
+  projectId: string
+  projectKey: string
+  issueTypeId: string
+  summary: string
+  description: unknown
+  labels: string[]
+}
+export type JiraCreatedIssue = {id: string; key: string}
+export type JiraSearchIssue = {
+  id: string
+  key: string
+  summary: string
+  issueTypeId: string
+  projectId: string | null
+  projectKey: string
+  labels: string[]
+}
+export type JiraSearchPage = {
+  issues: JiraSearchIssue[]
+  nextPageToken: string | null
+  isLast: boolean
+}
+
+export type JiraWriteErrorKind = 'forbidden' | 'invalid' | 'rate_limited' | 'unknown'
+
+// A write outcome that is never retried. `unknown` means the request may have
+// reached Jira even though no usable response came back.
+export class JiraWriteError extends Error {
+  readonly kind: JiraWriteErrorKind
+
+  constructor(kind: JiraWriteErrorKind) {
+    super(kind)
+    this.name = 'JiraWriteError'
+    this.kind = kind
+  }
+}
+
 export type JiraAdapter = {
   getProject(projectKey: string): Promise<JiraProject>
   getPermissions(projectId: string): Promise<JiraPermissionResult>
   findIssueType(projectKey: string, issueTypeId: string): Promise<JiraIssueType | null>
   getIssue(issueKey: string): Promise<JiraIssue>
+  createIssue(input: JiraCreateInput): Promise<JiraCreatedIssue>
+  searchIssues(input: {
+    jql: string
+    fields: string[]
+    maxResults: number
+    nextPageToken?: string
+  }): Promise<JiraSearchPage>
 }
 
 export type JiraAdapterOptions = {
@@ -60,8 +105,8 @@ export type JiraAdapterOptions = {
 export function createJiraAdapter(request: JiraRequest, options: JiraAdapterOptions): JiraAdapter {
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
   const maxRetryAfterMs = options.maxRetryAfterMs ?? 2000
-  const send = (endpoint: JiraEndpoint): Promise<HttpResponse> =>
-    sendRead(request, endpoint, sleep, maxRetryAfterMs)
+  const send = (endpoint: JiraEndpoint, options?: JiraRequestOptions): Promise<HttpResponse> =>
+    sendRead(request, endpoint, options, sleep, maxRetryAfterMs)
 
   return {
     async getProject(projectKey) {
@@ -131,18 +176,153 @@ export function createJiraAdapter(request: JiraRequest, options: JiraAdapterOpti
         version: updated ?? createHash('sha256').update(JSON.stringify(content)).digest('hex'),
       }
     },
+
+    // Issue creation is deliberately single-shot: no retry policy applies even
+    // to a transport error, because the request may already have reached Jira.
+    async createIssue(input) {
+      if (
+        !input ||
+        !PROJECT_KEY.test(input.projectKey) ||
+        !IDENTIFIER.test(input.projectId) ||
+        !IDENTIFIER.test(input.issueTypeId) ||
+        typeof input.summary !== 'string' ||
+        input.summary.length === 0 ||
+        input.summary.length > 255 ||
+        !Array.isArray(input.labels) ||
+        input.labels.length > 20 ||
+        input.labels.some((label) => !LABEL.test(label)) ||
+        !isRecord(input.description) ||
+        input.description.type !== 'doc'
+      ) {
+        throw new JiraWriteError('invalid')
+      }
+      let response: HttpResponse
+      try {
+        response = await request(
+          {kind: 'createIssue'},
+          {
+            method: 'POST',
+            body: {
+              fields: {
+                project: {id: input.projectId},
+                issuetype: {id: input.issueTypeId},
+                summary: input.summary,
+                description: input.description,
+                labels: [...input.labels],
+              },
+            },
+          }
+        )
+      } catch (error) {
+        if (isConsentRequired(error)) throw error
+        throw new JiraWriteError('unknown')
+      }
+      if (response.status === 400 || response.status === 404) throw new JiraWriteError('invalid')
+      if (response.status === 401 || response.status === 403) throw new JiraWriteError('forbidden')
+      if (response.status === 429) throw new JiraWriteError('rate_limited')
+      if (!response.ok || response.status !== 201) throw new JiraWriteError('unknown')
+      if (!isRecord(response.body)) throw new JiraWriteError('unknown')
+      const createdId = idOf(response.body.id)
+      const createdKey = textOf(response.body.key, 64)
+      if (!createdId || !createdKey || !ISSUE_KEY.test(createdKey) || !createdKey.startsWith(input.projectKey + '-')) throw new JiraWriteError('unknown')
+      return {id: createdId, key: createdKey}
+    },
+
+    async searchIssues(input) {
+      if (
+        !input ||
+        typeof input.jql !== 'string' ||
+        input.jql.length === 0 ||
+        input.jql.length > 2000 ||
+        CONTROL.test(input.jql) ||
+        !Array.isArray(input.fields) ||
+        input.fields.length === 0 ||
+        input.fields.length > 10 ||
+        input.fields.some((field) => !FIELD.test(field)) ||
+        !Number.isSafeInteger(input.maxResults) ||
+        input.maxResults < 1 ||
+        input.maxResults > 100 ||
+        (input.nextPageToken !== undefined &&
+          (typeof input.nextPageToken !== 'string' ||
+            input.nextPageToken.length === 0 ||
+            input.nextPageToken.length > 1024 ||
+            CONTROL.test(input.nextPageToken)))
+      ) {
+        throw new JiraError('invalid')
+      }
+      const response = await send({kind: 'searchJql'}, {
+        method: 'POST',
+        body: {
+          jql: input.jql,
+          fields: [...input.fields],
+          maxResults: input.maxResults,
+          ...(input.nextPageToken ? {nextPageToken: input.nextPageToken} : {}),
+        },
+      })
+      if (!isRecord(response.body) || !Array.isArray(response.body.issues)) {
+        throw new JiraError('unavailable')
+      }
+      const raw = response.body.issues
+      if (raw.length > input.maxResults) throw new JiraError('unavailable')
+      const issues = raw.map(searchIssue)
+      if (issues.some((issue) => issue === null)) throw new JiraError('unavailable')
+      // Only an explicit final page establishes completeness. Malformed or
+      // contradictory continuation metadata must not certify a unique result.
+      const token = response.body.nextPageToken
+      if (token !== undefined && token !== null &&
+          (typeof token !== 'string' || token.length === 0 || token.length > 1024 || CONTROL.test(token))) {
+        throw new JiraError('unavailable')
+      }
+      const nextPageToken = typeof token === 'string' ? token : null
+      if (typeof response.body.isLast !== 'boolean' ||
+          (response.body.isLast && nextPageToken !== null) ||
+          (!response.body.isLast && nextPageToken === null)) {
+        throw new JiraError('unavailable')
+      }
+      return {
+        issues: issues as JiraSearchIssue[],
+        nextPageToken,
+        isLast: response.body.isLast,
+      }
+    },
   }
+}
+
+const ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,31}-\d{1,10}$/
+const PROJECT_KEY = /^[A-Z][A-Z0-9_]{0,31}$/
+const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/
+const LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/
+const FIELD = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/
+
+function searchIssue(value: unknown): JiraSearchIssue | null {
+  if (!isRecord(value) || !isRecord(value.fields)) return null
+  const fields = value.fields
+  const project = isRecord(fields.project) ? fields.project : null
+  const issueType = isRecord(fields.issuetype) ? fields.issuetype : null
+  const id = idOf(value.id)
+  const key = textOf(value.key, 64)
+  const projectId = project ? idOf(project.id) : null
+  const projectKey = project ? textOf(project.key, 64) : null
+  const issueTypeId = issueType ? idOf(issueType.id) : null
+  const summary = textOf(fields.summary, 512) ?? ''
+  const labels = Array.isArray(fields.labels)
+    ? fields.labels.filter((label): label is string => typeof label === 'string' && LABEL.test(label)).slice(0, 50)
+    : []
+  if (!id || !key || !ISSUE_KEY.test(key) || !projectKey || !issueTypeId) return null
+  return {id, key, summary, issueTypeId, projectId, projectKey, labels}
 }
 
 async function sendRead(
   request: JiraRequest,
   endpoint: JiraEndpoint,
+  options: JiraRequestOptions | undefined,
   sleep: (ms: number) => Promise<void>,
   maxRetryAfterMs: number
 ): Promise<HttpResponse> {
   let response: HttpResponse
   try {
-    response = await requestWithRetry(request, endpoint, sleep, maxRetryAfterMs)
+    response = await requestWithRetry((value) => request(value, options), endpoint, sleep, maxRetryAfterMs)
   } catch (error) {
     if (isConsentRequired(error)) throw error
     throw new JiraError('unavailable')
