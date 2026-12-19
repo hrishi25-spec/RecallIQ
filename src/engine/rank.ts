@@ -1,12 +1,12 @@
-import type {Dataset, Lot, State} from '../shared/contracts.ts'
+import type {Dataset, Lot, State} from '../shared/contracts'
 import {
   classifyPrepared,
   prepare,
   type ClassifyOptions,
   type PreparedDataset,
-} from './classify.ts'
-import {simulateOutcome} from './simulate.ts'
-import type {GapModel, UnitId} from './types.ts'
+} from './classify'
+import {simulateOutcome} from './simulate'
+import type {GapModel, UnitId} from './types'
 
 export type RankedGap = GapModel & {
   impact: number

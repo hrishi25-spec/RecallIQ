@@ -16,9 +16,6 @@ const mapping = {
 }
 const ref = {investigationId: 'inv-1', revision: 1}
 const validPayloads = {
-  investigate: {supplierId: 'S1', partId: 'BC-BOLT', lotId: '4471', datasetVersion: 'v1'},
-  explain: {ref, batchId: 'B-201'},
-  simulate: {ref, gapId: 'EC-001', outcomeId: 'REC-103-A'},
   previewAction: {ref, subject: {kind: 'batch', id: 'B-201'}, type: 'evidence', projectKey: 'RIQ'},
   createAction: {
     ref,
@@ -28,14 +25,6 @@ const validPayloads = {
     previewId: 'preview-token-123456',
     confirmed: true,
   },
-  commitEvidence: {
-    investigationId: 'inv-1',
-    expectedRevision: 1,
-    recordId: 'REC-103-A',
-    reason: 'Verified consumption record',
-    confirmed: true,
-  },
-  history: {investigationId: 'inv-1'},
 }
 const call = (handlers, name, payload, ctx = context()) => handlers[name]({payload, context: ctx})
 

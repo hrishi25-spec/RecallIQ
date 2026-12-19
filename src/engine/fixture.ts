@@ -1,4 +1,4 @@
-import type {Dataset,Source} from '../shared/contracts.ts'
+import type {Dataset,Source} from '../shared/contracts'
 export function fixture():Dataset {
  const partId='BC-BOLT', supplierId='S1', position='bolt', day='2026-12-17'
  const d:Dataset={version:'v1',expected:2400,register:[],events:[],records:[],candidates:[],sources:[]}

@@ -1,6 +1,6 @@
-import type {Dataset} from '../shared/contracts.ts'
-import {EngineError} from './errors.ts'
-import type {Unit, UnitId} from './types.ts'
+import type {Dataset} from '../shared/contracts'
+import {EngineError} from './errors'
+import type {Unit, UnitId} from './types'
 
 export function unitId(value: number): UnitId {
   return `U${String(value).padStart(4, '0')}`

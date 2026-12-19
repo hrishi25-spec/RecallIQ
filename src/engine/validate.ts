@@ -1,6 +1,6 @@
-import type {Dataset, Lot, RecordRow, Source} from '../shared/contracts.ts'
-import {EngineError} from './errors.ts'
-import type {Unit, UnitId} from './types.ts'
+import type {Dataset, Lot, RecordRow, Source} from '../shared/contracts'
+import {EngineError} from './errors'
+import type {Unit, UnitId} from './types'
 
 export function linkedPhysicalSources(dataset: Dataset, row: RecordRow): Source[] {
   return dataset.sources.filter(

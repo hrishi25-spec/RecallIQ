@@ -255,12 +255,10 @@ test('backend demo seed matches the engine fixture projection', () => {
 })
 
 test('backend sources keep bundler-compatible extensionless imports', () => {
-  const files = [
-    'src/index.ts',
-    ...readdirSync('src/platform')
-      .filter((file) => file.endsWith('.ts'))
-      .map((file) => `src/platform/${file}`),
-  ]
+  const files = readdirSync('src', {recursive: true})
+    .filter((file) => typeof file === 'string' && file.endsWith('.ts'))
+    .map((file) => `src/${file}`)
+  assert.ok(files.length > 20)
   for (const file of files) {
     assert.doesNotMatch(readFileSync(file, 'utf8'), /from '\.[^']*\.ts'/, file)
   }

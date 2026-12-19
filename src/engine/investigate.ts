@@ -8,12 +8,12 @@ import type {
   RecordRow,
   Snapshot,
   Source,
-} from '../shared/contracts.ts'
-import {classifyPrepared, prepare, RULE_VERSION, type PreparedDataset} from './classify.ts'
-import {EngineError, StaleRevisionError} from './errors.ts'
-import {buildGraph, explainUnit} from './graph.ts'
-import {rankGapsPrepared, type Ranking} from './rank.ts'
-import {simulatePrepared, type Simulation} from './simulate.ts'
+} from '../shared/contracts'
+import {classifyPrepared, prepare, RULE_VERSION, type PreparedDataset} from './classify'
+import {EngineError, StaleRevisionError} from './errors'
+import {buildGraph, explainUnit} from './graph'
+import {rankGapsPrepared, type Ranking} from './rank'
+import {simulatePrepared, type Simulation} from './simulate'
 import {
   applyVerifiedEvidence,
   countsFromUnitStates,
@@ -26,8 +26,8 @@ import {
   type RevisionSnapshot,
   type VerifiedEvidenceRequest,
   type VerifiedEvidenceResult,
-} from './snapshot.ts'
-import type {Classification, GapModel} from './types.ts'
+} from './snapshot'
+import type {Classification, GapModel} from './types'
 
 export type SnapshotMeta = Pick<
   RevisionMeta,

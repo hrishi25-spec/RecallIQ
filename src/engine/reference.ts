@@ -1,5 +1,5 @@
 // Bounded fixture oracle. Candidates remain inactive until explicitly supplied.
-import type {Dataset,Lot,State,Location,Counts,Span} from '../shared/contracts.ts'
+import type {Dataset,Lot,State,Location,Counts,Span} from '../shared/contracts'
 export const empty=():Counts=>Object.fromEntries(['C','U','X'].map(k=>[k,{shipped:0,warehouse:0,unknown:0}])) as Counts
 export function evaluate(d:Dataset,q:Lot,candidateId?:string){
  const choice=d.candidates.find(r=>r.id===candidateId)

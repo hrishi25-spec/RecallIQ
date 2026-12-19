@@ -1,6 +1,15 @@
 import {createHash} from 'node:crypto'
-import type {Config, Dataset} from '../shared/contracts'
-import {configRecordSchema, dataRecordSchema, type ConfigRecord, type DataRecord} from './schemas'
+import type {Config, Dataset, Gap, Lot} from '../shared/contracts'
+import {EngineError} from '../engine/errors'
+import {projectRevisionSnapshot} from '../engine/investigate'
+import {validateRevisionSnapshot, type RevisionSnapshot} from '../engine/snapshot'
+import {
+  configRecordSchema,
+  dataRecordSchema,
+  revisionRecordSchema,
+  type ConfigRecord,
+  type DataRecord,
+} from './schemas'
 
 // Installation-isolated Forge KVS persistence. Every write is create-only:
 // configuration and demo data are immutable once published.
@@ -9,7 +18,7 @@ export type KV = {
   set<T>(key: string, value: T, options?: {keyPolicy?: 'OVERRIDE' | 'FAIL_IF_EXISTS'}): Promise<void>
 }
 
-export type StoreErrorCode = 'CONFLICT' | 'STORAGE' | 'INTEGRITY' | 'OVERSIZE'
+export type StoreErrorCode = 'CONFLICT' | 'STORAGE' | 'INTEGRITY' | 'OVERSIZE' | 'UNCERTAIN'
 
 export class StoreError extends Error {
   readonly code: StoreErrorCode
@@ -24,6 +33,36 @@ export class StoreError extends Error {
 export const CONFIG_KEY = 'config:v1'
 export const DATA_KEY = 'data:v1'
 export const MAX_RECORD_BYTES = 128 * 1024
+// The two-revision MVP reads consecutive keys directly. The bound is a safety
+// limit for discovery, not an invitation to keep unlimited mutable history.
+export const MAX_REVISIONS = 8
+
+export type RevisionRankingEntry = {gapId: string; impact: number | null; shipped: number | null}
+
+export type StoredRevision = {
+  schemaVersion: 1
+  kind: 'revision'
+  installationId: string
+  datasetDigest: string
+  investigationId: string
+  revision: number
+  ranking: RevisionRankingEntry[]
+  snapshot: RevisionSnapshot
+  integrity: string
+}
+
+const INVESTIGATION_ID = /^INV-[a-f0-9]{16}$/
+
+export function investigationId(lot: Lot): string {
+  const canonical = [lot.supplierId, lot.partId, lot.lotId.trim(), lot.datasetVersion]
+  return `INV-${digestOf(canonical).slice(0, 16)}`
+}
+
+export function revisionKey(investigation: string, revision: number): string {
+  if (!INVESTIGATION_ID.test(investigation)) throw new StoreError('INTEGRITY')
+  if (!Number.isSafeInteger(revision) || revision < 1) throw new StoreError('INTEGRITY')
+  return `rev:${investigation}:${revision}`
+}
 
 export type DataSeed = {
   datasetVersion: string
@@ -112,7 +151,9 @@ export function digestOf(value: unknown): string {
   return createHash('sha256').update(canonical(value)).digest('hex')
 }
 
-function dataDigest(record: Pick<DataRecord, 'datasetVersion' | 'fixtureVersion' | 'expectedUnits' | 'ranges' | 'sourceVersions'>): string {
+export function datasetDigestOf(
+  record: Pick<DataRecord, 'datasetVersion' | 'fixtureVersion' | 'expectedUnits' | 'ranges' | 'sourceVersions'>
+): string {
   return digestOf({
     datasetVersion: record.datasetVersion,
     fixtureVersion: record.fixtureVersion,
@@ -120,6 +161,42 @@ function dataDigest(record: Pick<DataRecord, 'datasetVersion' | 'fixtureVersion'
     ranges: record.ranges,
     sourceVersions: record.sourceVersions,
   })
+}
+
+function revisionIntegrity(record: Omit<StoredRevision, 'integrity'>): string {
+  return digestOf({
+    installationId: record.installationId,
+    datasetDigest: record.datasetDigest,
+    investigationId: record.investigationId,
+    revision: record.revision,
+    ranking: record.ranking,
+    snapshot: record.snapshot,
+  })
+}
+
+// The stored ranking is server-computed, but it is still validated through the
+// engine's canonical gap projection: every saved gap exactly once, options and
+// scope unchanged, and impact/shipped consistent with the recorded units.
+export function gapsWithRanking(
+  snapshot: RevisionSnapshot,
+  ranking: readonly RevisionRankingEntry[]
+): Gap[] {
+  const saved = new Map(snapshot.gaps.map((gap) => [gap.gapId, gap] as const))
+  return ranking.map((entry) => {
+    const gap = saved.get(entry.gapId)
+    if (!gap) throw new EngineError('INVALID_INPUT')
+    // The engine tolerates null for a modelled gap as a generic projection.
+    // Persisted rankings are stricter: an unresolved gap with admissible
+    // outcomes always has a computed impact, and null is reserved for
+    // unmodelled gaps, never silently shown as zero.
+    if (gap.options.length > 0 && entry.impact === null) throw new EngineError('INVALID_INPUT')
+    if (gap.options.length === 0 && entry.impact !== null) throw new EngineError('INVALID_INPUT')
+    return {...gap, impact: entry.impact, shipped: entry.shipped}
+  })
+}
+
+function lotKey(lot: Lot): string {
+  return JSON.stringify([lot.supplierId, lot.partId, lot.lotId.trim(), lot.datasetVersion])
 }
 
 function normalizeMapping(mapping: Config): Config {
@@ -172,7 +249,7 @@ export class PlatformStore {
       throw new StoreError('INTEGRITY')
     }
     if (parsed.data.fixtureVersion !== parsed.data.datasetVersion) throw new StoreError('INTEGRITY')
-    if (dataDigest(parsed.data) !== parsed.data.datasetDigest) throw new StoreError('INTEGRITY')
+    if (datasetDigestOf(parsed.data) !== parsed.data.datasetDigest) throw new StoreError('INTEGRITY')
     return parsed.data
   }
 
@@ -223,6 +300,128 @@ export class PlatformStore {
 
     assertConsistent(configCandidate, data)
     return {state, config: configCandidate, data}
+  }
+
+  // Bounded consecutive-key discovery. A missing key normally ends history,
+  // but one probe past it detects a hole or overflow rather than presenting a
+  // shorter, fabricated history.
+  async readRevisions(investigation: string): Promise<StoredRevision[]> {
+    const revisions: StoredRevision[] = []
+    for (let n = 1; n <= MAX_REVISIONS; n++) {
+      const raw = await this.read(revisionKey(investigation, n))
+      if (raw === undefined) {
+        // A hole is only visible by scanning the remaining bounded keys: an
+        // earlier missing key must never truncate a longer saved history.
+        for (let probe = n + 1; probe <= MAX_REVISIONS + 1; probe++) {
+          if ((await this.read(revisionKey(investigation, probe))) !== undefined) {
+            throw new StoreError('INTEGRITY')
+          }
+        }
+        break
+      }
+      const record = this.parseRevision(raw)
+      if (record.revision !== n || record.investigationId !== investigation) {
+        throw new StoreError('INTEGRITY')
+      }
+      if (n === 1 ? record.snapshot.parent !== null : record.snapshot.parent !== n - 1) {
+        throw new StoreError('INTEGRITY')
+      }
+      const first = revisions[0]
+      if (first) {
+        if (
+          record.snapshot.investigationId !== first.snapshot.investigationId ||
+          record.snapshot.datasetVersion !== first.snapshot.datasetVersion ||
+          record.snapshot.expectedUnits !== first.snapshot.expectedUnits ||
+          record.snapshot.ruleVersion !== first.snapshot.ruleVersion ||
+          lotKey(record.snapshot.lot) !== lotKey(first.snapshot.lot) ||
+          record.datasetDigest !== first.datasetDigest
+        ) {
+          throw new StoreError('INTEGRITY')
+        }
+      }
+      revisions.push(record)
+    }
+    if (revisions.length === MAX_REVISIONS) {
+      if ((await this.read(revisionKey(investigation, MAX_REVISIONS + 1))) !== undefined) {
+        throw new StoreError('INTEGRITY')
+      }
+    }
+    return revisions
+  }
+
+  async readRevision(investigation: string, revision: number): Promise<StoredRevision | null> {
+    if (!Number.isSafeInteger(revision) || revision < 1 || revision > MAX_REVISIONS) return null
+    const revisions = await this.readRevisions(investigation)
+    return revisions.find((record) => record.revision === revision) ?? null
+  }
+
+  // Complete snapshot in one create-only operation. A failed response is
+  // reconciled by reading the exact attempted key: the same record means the
+  // write happened, a different one means another writer won, and an unreadable
+  // outcome stays uncertain instead of being retried blindly.
+  async createRevision(
+    snapshot: RevisionSnapshot,
+    ranking: readonly RevisionRankingEntry[],
+    datasetDigest: string
+  ): Promise<'created' | 'exists' | 'reconciled'> {
+    if (!Number.isSafeInteger(snapshot.revision) || snapshot.revision < 1 || snapshot.revision > MAX_REVISIONS) {
+      throw new StoreError('INTEGRITY')
+    }
+    const base = {
+      schemaVersion: 1 as const,
+      kind: 'revision' as const,
+      installationId: this.installationId,
+      datasetDigest,
+      investigationId: snapshot.investigationId,
+      revision: snapshot.revision,
+      ranking: ranking.map((entry) => ({...entry})),
+      snapshot,
+    }
+    const record: StoredRevision = {...base, integrity: revisionIntegrity(base)}
+    this.parseRevision(record)
+    const bytes = new TextEncoder().encode(JSON.stringify(record)).length
+    if (bytes > MAX_RECORD_BYTES) throw new StoreError('OVERSIZE')
+    const key = revisionKey(snapshot.investigationId, snapshot.revision)
+    try {
+      await this.kv.set(key, record, {keyPolicy: 'FAIL_IF_EXISTS'})
+      return 'created'
+    } catch {
+      let current: unknown
+      try {
+        current = await this.kv.get(key)
+      } catch {
+        throw new StoreError('UNCERTAIN')
+      }
+      if (current === undefined) throw new StoreError('STORAGE')
+      let existing: StoredRevision
+      try {
+        existing = this.parseRevision(current)
+      } catch {
+        throw new StoreError('INTEGRITY')
+      }
+      return existing.integrity === record.integrity ? 'reconciled' : 'exists'
+    }
+  }
+
+  private parseRevision(raw: unknown): StoredRevision {
+    const parsed = revisionRecordSchema.safeParse(raw)
+    if (!parsed.success) throw new StoreError('INTEGRITY')
+    const record = parsed.data
+    if (record.installationId !== this.installationId) throw new StoreError('INTEGRITY')
+    const snapshot = record.snapshot as RevisionSnapshot
+    if (!snapshot || typeof snapshot !== 'object') throw new StoreError('INTEGRITY')
+    if (record.investigationId !== snapshot.investigationId || record.revision !== snapshot.revision) {
+      throw new StoreError('INTEGRITY')
+    }
+    if (record.integrity !== revisionIntegrity({...record, snapshot})) throw new StoreError('INTEGRITY')
+    try {
+      validateRevisionSnapshot(snapshot)
+      projectRevisionSnapshot(snapshot, gapsWithRanking(snapshot, record.ranking))
+    } catch (error) {
+      if (error instanceof EngineError) throw new StoreError('INTEGRITY')
+      throw error
+    }
+    return {...record, snapshot}
   }
 
   private configRecord(mapping: Config, mappingDigest: string, at: string): ConfigRecord {

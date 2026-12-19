@@ -1,4 +1,4 @@
-import type {Batch, Counts, Gap, Location, Lot, State} from '../shared/contracts.ts'
+import type {Batch, Counts, Gap, Location, Lot, State} from '../shared/contracts'
 
 export type UnitId = string
 

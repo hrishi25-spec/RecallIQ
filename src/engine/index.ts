@@ -1,4 +1,4 @@
-export {EngineError, StaleRevisionError, type EngineFailure} from './errors.ts'
+export {EngineError, StaleRevisionError, type EngineFailure} from './errors'
 export {
   assemblyNode,
   buildGraph,
@@ -13,8 +13,8 @@ export {
   type Trace,
   type TraceOptions,
   type UnitExplanation,
-} from './graph.ts'
-export {expandPopulation, unitId} from './population.ts'
+} from './graph'
+export {expandPopulation, unitId} from './population'
 export {
   classify,
   classifyPrepared,
@@ -23,7 +23,7 @@ export {
   RULE_VERSION,
   type ClassifyOptions,
   type PreparedDataset,
-} from './classify.ts'
+} from './classify'
 export {
   admissibleCandidates,
   assertWhitelistedCandidate,
@@ -31,14 +31,14 @@ export {
   simulatePrepared,
   type Simulation,
   type SimulationOptions,
-} from './simulate.ts'
+} from './simulate'
 export {
   rankGaps,
   rankGapsPrepared,
   type Ranking,
   type RankedGap,
   type UnmodelledGap,
-} from './rank.ts'
+} from './rank'
 export {
   applyVerifiedEvidence,
   countsFromUnitStates,
@@ -57,7 +57,7 @@ export {
   type RevisionSnapshot,
   type VerifiedEvidenceRequest,
   type VerifiedEvidenceResult,
-} from './snapshot.ts'
+} from './snapshot'
 export {
   commitEvidence,
   explain,
@@ -72,7 +72,7 @@ export {
   verifiedEvidenceRequest,
   type SnapshotMeta,
   type TrustedCommitContext,
-} from './investigate.ts'
+} from './investigate'
 export {
   evidenceStatus,
   linkedPhysicalSources,
@@ -80,7 +80,7 @@ export {
   validateDataset,
   validateQuery,
   type ActiveResolution,
-} from './validate.ts'
+} from './validate'
 export type {
   Classification,
   GapModel,
@@ -89,4 +89,4 @@ export type {
   Unit,
   UnitClassification,
   UnitId,
-} from './types.ts'
+} from './types'

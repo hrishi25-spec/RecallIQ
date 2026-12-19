@@ -1,7 +1,7 @@
-import type {Dataset, Lot, Source, Span} from '../shared/contracts.ts'
-import {EngineError} from './errors.ts'
-import type {Unit, UnitId} from './types.ts'
-import {linkedPhysicalSources, resolveActiveRows} from './validate.ts'
+import type {Dataset, Lot, Source, Span} from '../shared/contracts'
+import {EngineError} from './errors'
+import type {Unit, UnitId} from './types'
+import {linkedPhysicalSources, resolveActiveRows} from './validate'
 
 export type NodeKind = 'lot' | 'assembly' | 'unit'
 export type NodeId = string

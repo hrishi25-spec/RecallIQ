@@ -164,5 +164,28 @@ export const dataRecordSchema = z.strictObject({
     .refine((value) => Object.keys(value).length <= 200, {message: 'too many source versions'}),
 })
 
+// A revision record wraps the engine's immutable snapshot with installation
+// identity, dataset pinning and the server-computed F11 ranking. The snapshot
+// itself is validated by the engine, not duplicated here as a Zod shape.
+export const revisionRecordSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  kind: z.literal('revision'),
+  installationId,
+  datasetDigest: digest,
+  investigationId: token(128),
+  revision: z.number().int().min(1).max(64),
+  ranking: z
+    .array(
+      z.strictObject({
+        gapId: token(64),
+        impact: z.number().int().min(0).max(2400).nullable(),
+        shipped: z.number().int().min(0).max(2400).nullable(),
+      })
+    )
+    .max(10_000),
+  snapshot: z.unknown(),
+  integrity: digest,
+})
+
 export type ConfigRecord = z.infer<typeof configRecordSchema>
 export type DataRecord = z.infer<typeof dataRecordSchema>
