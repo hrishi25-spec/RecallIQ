@@ -11,12 +11,12 @@ import {
   stateTotal,
 } from '../model'
 import type {Notice} from '../types'
-import {EmptyState, Loading, NoticeBox, StateBadge} from './common'
+import {EmptyState, InvestigationRef, Loading, NoticeBox, StateBadge} from './common'
 
 export function HistoryView({
   revisions,
   headRevision,
-  selected,
+  current,
   onSelect,
   reviewer,
   busy,
@@ -30,7 +30,7 @@ export function HistoryView({
 }: {
   revisions: Snapshot[]
   headRevision: number | null
-  selected: number | null
+  current: Snapshot | null
   onSelect: (revision: number) => void
   reviewer: boolean
   busy: boolean
@@ -42,7 +42,6 @@ export function HistoryView({
   authorityReady: boolean
   onResetSimulation: () => void
 }) {
-  const current = revisions.find((revision) => revision.revision === selected) ?? revisions[0] ?? null
   const previous = current
     ? revisions.find((revision) => revision.revision === current.revision - 1) ?? null
     : null
@@ -111,7 +110,7 @@ export function HistoryView({
                       </span>
                       <strong>{revision.reason}</strong>
                       <small>
-                        {revision.at} · {revision.reviewerId ?? 'Baseline'}
+                        {revision.at} · {revision.reviewerId ? 'Reviewer' : 'Baseline'}
                       </small>
                       <span className="tr-muted">
                         Scope {formatNumber(stateTotal(revision.counts, 'C') + stateTotal(revision.counts, 'U'))} · Confirmed{' '}
@@ -132,10 +131,15 @@ export function HistoryView({
                     <h2 id="revision-detail-title">Revision {current.revision}</h2>
                     {!isHead ? <span className="tr-badge tr-badge--u">Archived · read-only</span> : <span className="tr-badge tr-badge--good">Current head</span>}
                   </div>
+                  <InvestigationRef
+                    investigationId={current.investigationId}
+                    revision={current.revision}
+                    headRevision={head ?? undefined}
+                  />
                   <dl className="tr-gap-meta">
                     <div>
                       <dt>Actor</dt>
-                      <dd>{current.reviewerId ?? 'System baseline'}</dd>
+                      <dd>{current.reviewerId ? 'Configured reviewer' : 'System baseline'}</dd>
                     </div>
                     <div>
                       <dt>Recorded reason</dt>
@@ -168,29 +172,31 @@ export function HistoryView({
                 {previous ? (
                   <section className="tr-card tr-card--pad" aria-labelledby="revision-compare-title">
                     <h2 id="revision-compare-title">Compared with revision {previous.revision}</h2>
-                    <table>
-                      <caption className="tr-visually-hidden">Counts compared with the prior revision</caption>
-                      <thead>
-                        <tr>
-                          <th scope="col">Classification</th>
-                          <th scope="col">Location</th>
-                          <th scope="col" className="tr-num">Before</th>
-                          <th scope="col" className="tr-num">After</th>
-                          <th scope="col" className="tr-num">Change</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {countDeltas({before: previous.counts, after: current.counts, changedIds: []}).map((row) => (
-                          <tr key={`${row.state}-${row.location}`}>
-                            <td>{STATE_LABEL[row.state]}</td>
-                            <td>{LOCATION_LABEL[row.location]}</td>
-                            <td className="tr-num">{formatNumber(row.before)}</td>
-                            <td className="tr-num">{formatNumber(row.after)}</td>
-                            <td className="tr-num">{formatDelta(row.delta)}</td>
+                    <div className="tr-table-scroll" tabIndex={0} role="region" aria-label="Revision comparison">
+                      <table>
+                        <caption className="tr-visually-hidden">Counts compared with the prior revision</caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">Classification</th>
+                            <th scope="col">Location</th>
+                            <th scope="col" className="tr-num">Before</th>
+                            <th scope="col" className="tr-num">After</th>
+                            <th scope="col" className="tr-num">Change</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {countDeltas({before: previous.counts, after: current.counts, changedIds: []}).map((row) => (
+                            <tr key={`${row.state}-${row.location}`}>
+                              <td>{STATE_LABEL[row.state]}</td>
+                              <td>{LOCATION_LABEL[row.location]}</td>
+                              <td className="tr-num">{formatNumber(row.before)}</td>
+                              <td className="tr-num">{formatNumber(row.after)}</td>
+                              <td className="tr-num">{formatDelta(row.delta)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </section>
                 ) : null}
 
@@ -290,7 +296,7 @@ function CommitForm({
   return (
     <form className="tr-card tr-card--pad" onSubmit={submit} aria-labelledby="commit-title">
       <h2 id="commit-title">Commit verified evidence</h2>
-      <p className="tr-muted">This creates a new immutable revision. The current head stays unchanged.</p>
+      <p className="tr-muted">This creates a new head revision. Earlier revisions stay unchanged.</p>
       {error ? <NoticeBox notice={{kind: 'error', text: error}} onDismiss={() => setError(null)} /> : null}
       <label className="tr-field">
         <span>Verified record</span>

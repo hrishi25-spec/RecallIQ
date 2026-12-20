@@ -83,6 +83,10 @@ test('explain scope distinguishes a historical revision from the head', async ()
   assert.equal(current.data.investigation.revision, 2)
   assert.equal(current.data.investigation.isCurrent, true)
   assert.equal(current.data.exposure.potential.total, 0)
+  assert.equal(current.data.investigation.reviewerRecorded, true)
+  const replay = await actions.compareOutcomes({investigationId, revision: 1, gapId: 'EC-001'}, rovoContext)
+  assert.equal(replay.ok, true)
+  assert.deepEqual(replay.data.outcomes.map((item) => item.afterSummary.precautionary.total), [1000, 840])
 })
 
 test('explain batch returns trace, evidence distinctions and no negative control', async () => {
@@ -178,6 +182,56 @@ test('Rovo inputs are strict and bounded', async () => {
     (await actions.compareOutcomes({investigationId, revision: 1, gapId: 'EC-999'}, rovoContext)).code,
     'INVALID_INPUT'
   )
+})
+
+test('payload metadata cannot forge identity, installation, reviewer or project', async () => {
+  const {actions, deps, investigationId} = await world()
+  const writes = deps.kv.writes.length
+  const forged = {
+    investigationId,
+    revision: 1,
+    context: {
+      cloudId: 'forged-cloud',
+      accountId: 'forged-user',
+      installationId: 'install-2',
+      projectId: '999',
+      projectKey: 'EVIL',
+      reviewer: true,
+    },
+    accountId: 'forged-user',
+    principal: {accountId: 'forged-user'},
+    reviewerId: 'forged-reviewer',
+    orgId: 'ari:cloud:platform::org/example',
+    installationId: 'install-2',
+    reviewer: true,
+    projectId: '999',
+    projectKey: 'EVIL',
+  }
+  // Undeclared metadata is ignored: the call runs with the trusted runtime
+  // identity and never sees the forged project or role.
+  const allowed = await actions.explainScope(forged, rovoContext)
+  assert.equal(allowed.ok, true, JSON.stringify(allowed))
+  assert.ok(!JSON.stringify(allowed).includes('EVIL'))
+  assert.ok(!JSON.stringify(allowed).includes('forged-user'))
+
+  // The same payload without trusted runtime identity fails closed.
+  const restricted = createRovoActions({
+    resolvers: createResolvers(resolverDeps({
+      kv: deps.kv,
+      jira: jiraAdapter({getProject: async () => {throw new JiraError('forbidden')}}),
+    })),
+  })
+  for (const [name, extra] of [
+    ['explainScope', {}],
+    ['explainBatch', {batchId: 'B-202'}],
+    ['compareOutcomes', {gapId: 'EC-001'}],
+  ]) {
+    const input = {...forged, ...extra}
+    assert.equal((await actions[name](input, {})).code, 'FORBIDDEN')
+    assert.equal((await restricted[name](input, rovoContext)).code, 'FORBIDDEN')
+    assert.equal((await actions[name](input, rovoContext)).ok, true)
+  }
+  assert.equal(deps.kv.writes.length, writes)
 })
 
 test('missing identity and installation fail closed', async () => {

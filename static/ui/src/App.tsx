@@ -11,7 +11,7 @@ import {HistoryView} from './components/History'
 import {ActionDialog} from './components/ActionDialog'
 import {RovoDialog} from './components/RovoDialog'
 import {contextPrompt, type RovoLauncher} from './rovo'
-import {EmptyState, Loading, NoticeBox, StatusFailure, StatusHealth, failureNotice} from './components/common'
+import {EmptyState, InvestigationRef, Loading, NoticeBox, StatusFailure, StatusHealth, failureNotice} from './components/common'
 
 export type AppProps = {
   client: Client
@@ -40,6 +40,7 @@ export function App({client, rovo, initialStatus, initialLot, initialProjectKey 
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [actionBase, setActionBase] = useState<Omit<Action, 'projectKey'> | null>(null)
+  const [rovoOpening, setRovoOpening] = useState(false)
   const [rovoPrompt, setRovoPrompt] = useState<string | null>(null)
   const [historyRevisions, setHistoryRevisions] = useState<Snapshot[]>([])
   const [historySelected, setHistorySelected] = useState<number | null>(null)
@@ -377,6 +378,7 @@ export function App({client, rovo, initialStatus, initialLot, initialProjectKey 
     }
   }
 
+  const historyDetail = historyRevisions.find((item) => item.revision === historySelected) ?? historyRevisions[0] ?? null
   const launchRovo = (input: {
     intent: string
     batchId?: string
@@ -384,11 +386,12 @@ export function App({client, rovo, initialStatus, initialLot, initialProjectKey 
     outcomeId?: string
     simulation?: boolean
   }) => {
+    const target = view === 'history' ? historyDetail ?? snapshot : snapshot
     setRovoPrompt(
       contextPrompt({
         ...input,
-        ...(snapshot
-          ? {investigationId: snapshot.investigationId, revision: snapshot.revision}
+        ...(target
+          ? {investigationId: target.investigationId, revision: target.revision}
           : {}),
       })
     )
@@ -472,7 +475,7 @@ export function App({client, rovo, initialStatus, initialLot, initialProjectKey 
         onView={openView}
         status={status}
         breadcrumb={view === 'overview' ? 'Investigation' : view === 'trace' ? 'Trace & evidence' : view === 'scope' ? 'ScopeLab' : 'Decision history'}
-        onAskRovo={() => launchRovo({intent: 'help me interpret the current investigation'})}
+        onAskRovo={() => launchRovo({intent: 'help me interpret the selected investigation revision'})}
         onSetup={() => setSetupVisible(true)}
         actionsDisabled={snapshot === null}
       >
@@ -491,29 +494,34 @@ export function App({client, rovo, initialStatus, initialLot, initialProjectKey 
                 {snapshot ? `${snapshot.lot.partId} / SUPPLIER ${snapshot.lot.supplierId}` : 'Investigation workspace'}
               </div>
               <h1>{snapshot ? `Supplier lot ${snapshot.lot.lotId}` : 'Recall investigation'}</h1>
+              {snapshot && view !== 'history' ? (
+                <InvestigationRef key={snapshot.investigationId} investigationId={snapshot.investigationId} revision={snapshot.revision} />
+              ) : null}
               <p>Exposure applies only to the investigated lot. Absence of exposure does not certify product safety.</p>
             </div>
-            <form className="tr-lot-form" onSubmit={investigate} aria-label="Investigate a supplier lot">
-              <label className="tr-field tr-field--compact">
-                <span>Supplier</span>
-                <input value={lotForm.supplierId} onChange={(event) => setLotForm({...lotForm, supplierId: event.target.value})} required autoComplete="off" />
-              </label>
-              <label className="tr-field tr-field--compact">
-                <span>Part</span>
-                <input value={lotForm.partId} onChange={(event) => setLotForm({...lotForm, partId: event.target.value})} required autoComplete="off" />
-              </label>
-              <label className="tr-field tr-field--compact">
-                <span>Supplier lot</span>
-                <input value={lotForm.lotId} onChange={(event) => setLotForm({...lotForm, lotId: event.target.value})} required autoComplete="off" inputMode="text" />
-              </label>
-              <label className="tr-field tr-field--compact">
-                <span>Dataset</span>
-                <input value={lotForm.datasetVersion} onChange={(event) => setLotForm({...lotForm, datasetVersion: event.target.value})} required autoComplete="off" />
-              </label>
-              <button type="submit" className="tr-button tr-button--primary" disabled={busy === 'commit'}>
-                {busy === 'investigate' ? 'Investigating…' : 'Investigate'}
-              </button>
-            </form>
+            <div className="tr-lot-form-wrap">
+              <form className="tr-lot-form" onSubmit={investigate} aria-label="Investigate a supplier lot">
+                <label className="tr-field tr-field--compact">
+                  <span>Supplier</span>
+                  <input value={lotForm.supplierId} onChange={(event) => setLotForm({...lotForm, supplierId: event.target.value})} required autoComplete="off" />
+                </label>
+                <label className="tr-field tr-field--compact">
+                  <span>Part</span>
+                  <input value={lotForm.partId} onChange={(event) => setLotForm({...lotForm, partId: event.target.value})} required autoComplete="off" />
+                </label>
+                <label className="tr-field tr-field--compact">
+                  <span>Supplier lot</span>
+                  <input value={lotForm.lotId} onChange={(event) => setLotForm({...lotForm, lotId: event.target.value})} required autoComplete="off" inputMode="text" />
+                </label>
+                <label className="tr-field tr-field--compact">
+                  <span>Dataset</span>
+                  <input value={lotForm.datasetVersion} onChange={(event) => setLotForm({...lotForm, datasetVersion: event.target.value})} required autoComplete="off" />
+                </label>
+                <button type="submit" className="tr-button tr-button--primary" disabled={busy === 'commit'}>
+                  {busy === 'investigate' ? 'Investigating…' : 'Investigate'}
+                </button>
+              </form>
+            </div>
           </div>
 
           {simulation ? (
@@ -562,7 +570,7 @@ export function App({client, rovo, initialStatus, initialLot, initialProjectKey 
                 setSelectedBatch(batchId)
                 setView('trace')
               }}
-              onAskRovo={() => launchRovo({intent: 'help me interpret the current investigation'})}
+              onAskRovo={() => launchRovo({intent: 'help me interpret the selected investigation revision'})}
               onExplainGap={(gapId, batchId) =>
                 launchRovo({intent: 'explain this evidence gap', gapId, batchId})
               }
@@ -610,7 +618,7 @@ export function App({client, rovo, initialStatus, initialLot, initialProjectKey 
             <HistoryView
               revisions={historyRevisions}
               headRevision={snapshot.revision}
-              selected={historySelected}
+              current={historyDetail}
               onSelect={setHistorySelected}
               reviewer={status?.reviewer === true}
               busy={busy !== null}
@@ -626,7 +634,6 @@ export function App({client, rovo, initialStatus, initialLot, initialProjectKey 
 
           <footer className="tr-footer">
             <span>Dataset {snapshot?.lot.datasetVersion ?? status?.datasetVersion ?? 'unknown'} · Exposure applies only to the investigated lot.</span>
-            <span>TraceRivet Phase 7A · Iris Bevel</span>
           </footer>
         </main>
       </Shell>
@@ -642,7 +649,13 @@ export function App({client, rovo, initialStatus, initialLot, initialProjectKey 
         />
       ) : null}
       {rovoPrompt !== null ? (
-        <RovoDialog launcher={rovo} prompt={rovoPrompt} onClose={() => setRovoPrompt(null)} />
+        <RovoDialog
+          launcher={rovo}
+          prompt={rovoPrompt}
+          busy={rovoOpening}
+          onBusyChange={setRovoOpening}
+          onClose={() => setRovoPrompt(null)}
+        />
       ) : null}
     </>
   )

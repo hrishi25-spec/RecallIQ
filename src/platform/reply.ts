@@ -29,7 +29,7 @@ export function fail(requestId: string, code: Failure, recovery: string, choices
 
 export function failureFor(error: unknown, requestId: string): Reply<never> {
   if (error instanceof AppError) return fail(requestId, error.code, error.recovery, error.choices)
-  return fail(requestId, 'INTERNAL', 'Try again. If the problem persists, contact the RecallIQ administrator.')
+  return fail(requestId, 'INTERNAL', 'Try again. If the problem persists, contact the TraceRivet administrator.')
 }
 
 export function newRequestId(): string {

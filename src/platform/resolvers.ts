@@ -104,7 +104,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
   ): Promise<Reply<unknown>> {
     const id = requestId()
     const context = readTrustedContext(request.context, deps.installationId())
-    if (!context) return fail(id, 'FORBIDDEN', 'Open RecallIQ from Jira and sign in with an Atlassian account.')
+    if (!context) return fail(id, 'FORBIDDEN', 'Open TraceRivet from Jira and sign in with an Atlassian account.')
     try {
       return await run(context, id)
     } catch (error) {
@@ -128,7 +128,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       data = await store.readData()
     } catch {
       stored = false
-      warnings.push('Stored RecallIQ configuration is unavailable. Contact the RecallIQ administrator.')
+      warnings.push('Stored TraceRivet configuration is unavailable. Contact the TraceRivet administrator.')
     }
 
     const datasetVersion = data?.datasetVersion ?? config?.mapping.datasetVersion ?? 'v1'
@@ -138,11 +138,11 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
     let canCreate = false
 
     if (stored && config && !data) {
-      warnings.push('Stored demo data is missing or inconsistent. Contact the RecallIQ administrator; published configuration is not replaced automatically.')
+      warnings.push('Stored demo data is missing or inconsistent. Contact the TraceRivet administrator; published configuration is not replaced automatically.')
     }
     if (stored && !config && data) warnings.push('Setup is incomplete. Run setup again.')
     if (stored && config && data && config.mapping.datasetVersion !== data.datasetVersion) {
-      warnings.push('Stored configuration is inconsistent. Contact the RecallIQ administrator; it is not replaced automatically.')
+      warnings.push('Stored configuration is inconsistent. Contact the TraceRivet administrator; it is not replaced automatically.')
     }
 
     if (stored && config) {
@@ -189,7 +189,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
     if (!parsed.success) return fail(id, 'INVALID_INPUT', `Correct the request: ${summarizeInput(parsed.error)}.`)
     const mapping = parsed.data
     if (mapping.datasetVersion !== DEMO_SEED.datasetVersion) {
-      return fail(id, 'INVALID_INPUT', 'Choose the dataset version provided by this RecallIQ build.')
+      return fail(id, 'INVALID_INPUT', 'Choose the dataset version provided by this TraceRivet build.')
     }
 
     // A replay is a no-op on immutable storage. Decide it before any live read
@@ -244,11 +244,11 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       return fail(id, 'INVALID_INPUT', 'Choose an issue type available in the selected Jira project.')
     }
     if (issueType.subtask) {
-      return fail(id, 'INVALID_INPUT', 'Choose a standard issue type. Subtasks are not supported for RecallIQ actions.')
+      return fail(id, 'INVALID_INPUT', 'Choose a standard issue type. Subtasks are not supported for TraceRivet actions.')
     }
 
     // Metadata alone is not ingestion: the configured bodies must parse into
-    // valid RecallIQ evidence for this part, project and dataset version.
+    // valid TraceRivet evidence for this part, project and dataset version.
     const live = await evidence.retrieve(mapping)
     const defectIssue = live.issues.find((issue) => issue.slot === 'defect')
     if (defectIssue) return setupEvidenceFailure(defectIssue, id, 'defect')
@@ -321,14 +321,14 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
   }> {
     const store = deps.store(context.installationId)
     const config = await store.readConfig()
-    if (!config) throw new AppError('NOT_READY', 'Complete RecallIQ setup first.')
+    if (!config) throw new AppError('NOT_READY', 'Complete TraceRivet setup first.')
     const project = await requireProject(config)
     const data = await store.readData()
     if (!data) {
-      throw new AppError('INTERNAL', 'Stored RecallIQ data is missing. Contact the RecallIQ administrator.')
+      throw new AppError('INTERNAL', 'Stored TraceRivet data is missing. Contact the TraceRivet administrator.')
     }
     if (config.mapping.datasetVersion !== data.datasetVersion) {
-      throw new AppError('INTERNAL', 'Stored RecallIQ configuration is inconsistent. Contact the RecallIQ administrator.')
+      throw new AppError('INTERNAL', 'Stored TraceRivet configuration is inconsistent. Contact the TraceRivet administrator.')
     }
     return {
       store,
@@ -372,14 +372,14 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
 
   function assertRevisionUsable(dataset: Dataset, data: DataRecord, stored: {datasetDigest: string; snapshot: RevisionSnapshot}): void {
     if (stored.datasetDigest !== data.datasetDigest || stored.snapshot.datasetVersion !== data.datasetVersion) {
-      throw new AppError('INTERNAL', 'Stored RecallIQ investigation data is inconsistent. Contact the RecallIQ administrator.')
+      throw new AppError('INTERNAL', 'Stored TraceRivet investigation data is inconsistent. Contact the TraceRivet administrator.')
     }
     try {
       validateRevisionSnapshot(stored.snapshot)
       validateRevisionSources(dataset, stored.snapshot)
     } catch (error) {
       if (error instanceof EngineError) {
-        throw new AppError('INTERNAL', 'Stored RecallIQ investigation data is inconsistent. Contact the RecallIQ administrator.')
+        throw new AppError('INTERNAL', 'Stored TraceRivet investigation data is inconsistent. Contact the TraceRivet administrator.')
       }
       throw error
     }
@@ -552,7 +552,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       return fail(
         id,
         'INTERNAL',
-        'This investigation reached the supported revision limit. Contact the RecallIQ administrator.'
+        'This investigation reached the supported revision limit. Contact the TraceRivet administrator.'
       )
     }
     if (input.expectedRevision !== head.revision) {
@@ -641,7 +641,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       throw new AppError('INVALID_INPUT', 'Choose an issue type available in the selected Jira project.')
     }
     if (issueType.subtask) {
-      throw new AppError('INVALID_INPUT', 'Choose a standard issue type. Subtasks are not supported for RecallIQ actions.')
+      throw new AppError('INVALID_INPUT', 'Choose a standard issue type. Subtasks are not supported for TraceRivet actions.')
     }
     return issueType
   }
@@ -711,13 +711,13 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
     if (reservation && (reservation.summary !== plan.summary ||
         reservation.descriptionDigest !== expectedDescriptionDigest(plan.description) ||
         digestOf(reservation.labels) !== digestOf(plan.labels))) {
-      throw new AppError('INTERNAL', 'Stored RecallIQ action data is inconsistent. Contact the RecallIQ administrator.')
+      throw new AppError('INTERNAL', 'Stored TraceRivet action data is inconsistent. Contact the TraceRivet administrator.')
     }
     const token = newPreviewToken()
     const createdAt = now()
     const createdAtMs = Date.parse(createdAt)
     if (!Number.isFinite(createdAtMs)) {
-      throw new AppError('INTERNAL', 'RecallIQ could not read the current time. Try again.')
+      throw new AppError('INTERNAL', 'TraceRivet could not read the current time. Try again.')
     }
     const expiresAt = new Date(createdAtMs + 5 * 60_000).toISOString()
     const record: Omit<PreviewRecord, 'integrity'> = {
@@ -762,7 +762,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
         return fail(id, 'WRITE_UNKNOWN', 'The action preview may not have been saved. Try again.')
       }
       if (error instanceof StoreError && error.code === 'OVERSIZE') {
-        return fail(id, 'INTERNAL', 'The action preview exceeds the supported size. Contact the RecallIQ administrator.')
+        return fail(id, 'INTERNAL', 'The action preview exceeds the supported size. Contact the TraceRivet administrator.')
       }
       throw error
     }
@@ -785,7 +785,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       canonicalJson(preview.description) !== canonicalJson(plan.description) ||
       canonicalJson(preview.labels) !== canonicalJson(plan.labels)
     ) {
-      throw new AppError('INTERNAL', 'Stored RecallIQ action data is inconsistent. Contact the RecallIQ administrator.')
+      throw new AppError('INTERNAL', 'Stored TraceRivet action data is inconsistent. Contact the TraceRivet administrator.')
     }
     validateActionDocument({
       action: preview.action,
@@ -802,7 +802,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
 
   function expectedDescriptionDigest(description: unknown): string {
     const projected = adfToText(description)
-    if (!projected.complete || !projected.text) throw new AppError('INTERNAL', 'RecallIQ could not verify the action description.')
+    if (!projected.complete || !projected.text) throw new AppError('INTERNAL', 'TraceRivet could not verify the action description.')
     return digestOf(projected.text)
   }
 
@@ -811,7 +811,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
         reservation.projectId !== projectId || reservation.projectKey !== projectKey ||
         reservation.actionIdentity !== actionIdentity(input, {id: projectId, key: projectKey}) ||
         reservation.correlationId !== correlationId(reservation.actionIdentity)) {
-      throw new AppError('INTERNAL', 'Stored RecallIQ action data is inconsistent. Contact the RecallIQ administrator.')
+      throw new AppError('INTERNAL', 'Stored TraceRivet action data is inconsistent. Contact the TraceRivet administrator.')
     }
   }
 
@@ -885,7 +885,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       if (stored.correlationId !== reservation.correlationId || stored.projectId !== reservation.projectId ||
           stored.projectKey !== reservation.projectKey || stored.issueTypeId !== reservation.issueTypeId ||
           stored.summary !== reservation.summary || digestOf(stored.labels) !== digestOf(reservation.labels)) {
-        throw new AppError('INTERNAL', 'Stored RecallIQ action data is inconsistent. Contact the RecallIQ administrator.')
+        throw new AppError('INTERNAL', 'Stored TraceRivet action data is inconsistent. Contact the TraceRivet administrator.')
       }
       return verifiedResult(context, id, reservation, stored.issueId, stored.issueKey)
     }
@@ -955,7 +955,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       const saved = await store.createActionResult(result)
       if (saved.state === 'exists' && (saved.record.issueKey !== issue.key || saved.record.issueId !== issue.id)) {
         return ok(id, {status: 'unknown', correlationId: reservation.correlationId}, [
-          'RecallIQ found conflicting Jira results. Manual reconciliation is required.',
+          'TraceRivet found conflicting Jira results. Manual reconciliation is required.',
         ])
       }
     } catch (error) {
@@ -986,7 +986,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       return fail(id, 'FORBIDDEN', 'This action preview belongs to another user.')
     }
     const at = Date.parse(now())
-    if (!Number.isFinite(at)) throw new AppError('INTERNAL', 'RecallIQ could not read the current time. Try again.')
+    if (!Number.isFinite(at)) throw new AppError('INTERNAL', 'TraceRivet could not read the current time. Try again.')
     if (at >= Date.parse(preview.expiresAt)) {
       return fail(id, 'INVALID_INPUT', 'This action preview expired. Generate a new preview.')
     }
@@ -1003,8 +1003,8 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       assertReservationAction(prior, input, projectId, projectKey)
       return reconcileAction(context, id, store, prior)
     }
-    if (await store.readActionResult(identity)) return fail(id, 'INTERNAL', 'The reserved action is missing. Contact the RecallIQ administrator; no issue was created.')
-    if (preview.reconcileOnly) return fail(id, 'INTERNAL', 'The reserved action is missing. Contact the RecallIQ administrator; no issue was created.')
+    if (await store.readActionResult(identity)) return fail(id, 'INTERNAL', 'The reserved action is missing. Contact the TraceRivet administrator; no issue was created.')
+    if (preview.reconcileOnly) return fail(id, 'INTERNAL', 'The reserved action is missing. Contact the TraceRivet administrator; no issue was created.')
     const head = await savedHead(store, preview.investigationId)
     assertRevisionUsable(dataset, data, head)
     if (head.revision !== preview.revision) {
@@ -1084,7 +1084,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
         )
       }
       if (error instanceof StoreError && error.code === 'OVERSIZE') {
-        return fail(id, 'INTERNAL', 'The action record exceeds the supported size. Contact the RecallIQ administrator.')
+        return fail(id, 'INTERNAL', 'The action record exceeds the supported size. Contact the TraceRivet administrator.')
       }
       throw error
     }
@@ -1121,14 +1121,14 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
           return fail(id, 'FORBIDDEN', 'You no longer have permission to create issues in the selected project.')
         }
         if (error.kind === 'invalid') {
-          return fail(id, 'INVALID_INPUT', 'Jira rejected the action fields. Contact the RecallIQ administrator.')
+          return fail(id, 'INVALID_INPUT', 'Jira rejected the action fields. Contact the TraceRivet administrator.')
         }
         if (error.kind === 'rate_limited') {
           return fail(id, 'SOURCE_UNAVAILABLE', 'Jira is rate limited. The action stays reserved; reconcile before retrying.')
         }
       }
       return ok(id, {status: 'unknown', correlationId: plan.correlationId}, [
-        'RecallIQ could not confirm whether Jira created the issue. Confirm the same action again to reconcile; it will not be posted twice.',
+        'TraceRivet could not confirm whether Jira created the issue. Confirm the same action again to reconcile; it will not be posted twice.',
       ])
     }
 
@@ -1152,13 +1152,13 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       const saved = await store.createActionResult(result)
       if (saved.state === 'exists' && (saved.record.issueKey !== created.key || saved.record.issueId !== created.id)) {
         return ok(id, {status: 'unknown', correlationId: plan.correlationId}, [
-          'RecallIQ found conflicting Jira results. Manual reconciliation is required.',
+          'TraceRivet found conflicting Jira results. Manual reconciliation is required.',
         ])
       }
     } catch (error) {
       if (error instanceof StoreError && (error.code === 'STORAGE' || error.code === 'UNCERTAIN')) {
         return ok(id, {status: 'unknown', correlationId: plan.correlationId}, [
-          'Jira accepted the issue but RecallIQ could not record the result. Confirm the same action again to reconcile; it will not be posted twice.',
+          'Jira accepted the issue but TraceRivet could not record the result. Confirm the same action again to reconcile; it will not be posted twice.',
         ])
       }
       throw error
@@ -1224,6 +1224,8 @@ function visibleSnapshot(
   live: LiveEvidence | null
 ): Snapshot {
   const wire = projectStored(snapshot, ranking)
+  // Keep the audit identity in the immutable record. Clients only need presence.
+  if (wire.reviewerId !== null) wire.reviewerId = 'reviewer'
   const visible = new Set([
     ...dataset.sources.filter((source) => source.kind === 'physical').map((source) => source.id),
     ...(live?.sources ?? []).map((source) => source.id),
@@ -1267,7 +1269,7 @@ function asCorrupt<T>(run: () => T): T {
   } catch (error) {
     if (error instanceof StaleRevisionError) throw error
     if (error instanceof EngineError) {
-      throw new AppError('INTERNAL', 'Stored RecallIQ investigation data is inconsistent. Contact the RecallIQ administrator.')
+      throw new AppError('INTERNAL', 'Stored TraceRivet investigation data is inconsistent. Contact the TraceRivet administrator.')
     }
     throw error
   }
@@ -1281,7 +1283,7 @@ function engineFailure(error: unknown, id: string): Reply<never> {
       case 'AMBIGUOUS':
         return fail(id, 'AMBIGUOUS', 'Use the exact supplier, part and lot identifier.')
       case 'INCOMPLETE_SCOPE':
-        return fail(id, 'INCOMPLETE_SCOPE', 'RecallIQ could not establish a complete population. Contact the RecallIQ administrator.')
+        return fail(id, 'INCOMPLETE_SCOPE', 'TraceRivet could not establish a complete population. Contact the TraceRivet administrator.')
       default:
         return fail(id, 'INVALID_INPUT', 'Correct the request and try again.')
     }
@@ -1302,11 +1304,11 @@ function platformFailure(error: unknown, id: string): Reply<never> {
       case 'UNCERTAIN':
         return fail(id, 'WRITE_UNKNOWN', 'Reload the investigation and check whether the revision was saved before retrying.')
       case 'OVERSIZE':
-        return fail(id, 'INTERNAL', 'The saved investigation exceeds the supported size. Contact the RecallIQ administrator.')
+        return fail(id, 'INTERNAL', 'The saved investigation exceeds the supported size. Contact the TraceRivet administrator.')
       case 'INTEGRITY':
-        return fail(id, 'INTERNAL', 'Stored RecallIQ data is inconsistent. Contact the RecallIQ administrator.')
+        return fail(id, 'INTERNAL', 'Stored TraceRivet data is inconsistent. Contact the TraceRivet administrator.')
       case 'STORAGE':
-        return fail(id, 'INTERNAL', 'RecallIQ storage is temporarily unavailable. Try again.')
+        return fail(id, 'INTERNAL', 'TraceRivet storage is temporarily unavailable. Try again.')
     }
   }
   if (error instanceof JiraWriteError) {
@@ -1317,7 +1319,7 @@ function platformFailure(error: unknown, id: string): Reply<never> {
     if (error.kind === 'rate_limited') {
       return fail(id, 'SOURCE_UNAVAILABLE', 'Jira is rate limited. Try again shortly.')
     }
-    return fail(id, 'WRITE_UNKNOWN', 'Check Jira for the created issue before retrying; RecallIQ never retries a create automatically.')
+    return fail(id, 'WRITE_UNKNOWN', 'Check Jira for the created issue before retrying; TraceRivet never retries a create automatically.')
   }
   if (error instanceof JiraError) {
     return error.kind === 'forbidden'
@@ -1329,7 +1331,7 @@ function platformFailure(error: unknown, id: string): Reply<never> {
       ? fail(id, 'FORBIDDEN', 'You do not have access to a configured Confluence source.')
       : fail(id, 'SOURCE_UNAVAILABLE', 'Confluence is temporarily unavailable. Try again.')
   }
-  return fail(id, 'INTERNAL', 'Try again. If the problem persists, contact the RecallIQ administrator.')
+  return fail(id, 'INTERNAL', 'Try again. If the problem persists, contact the TraceRivet administrator.')
 }
 
 function syntheticWarning(datasetVersion: string): string {
@@ -1390,9 +1392,9 @@ function setupEvidenceFailure(issue: EvidenceIssue, id: string, subject: 'defect
     case 'dataset':
       return fail(id, 'INVALID_INPUT', 'Choose records for the configured dataset version.')
     case 'ambiguous':
-      return fail(id, 'INVALID_INPUT', 'Configured records must have distinct RecallIQ record IDs.')
+      return fail(id, 'INVALID_INPUT', 'Configured records must have distinct TraceRivet record IDs.')
     default:
-      return fail(id, 'INVALID_INPUT', 'The configured record does not contain valid RecallIQ evidence fields.')
+      return fail(id, 'INVALID_INPUT', 'The configured record does not contain valid TraceRivet evidence fields.')
   }
 }
 
@@ -1401,5 +1403,5 @@ function setupStoreFailure(error: unknown, id: string): Reply<never> {
     return fail(id, 'INVALID_INPUT', 'This installation is already configured with different settings. Use the existing configuration.')
   }
   if (error instanceof AppError) return failureFor(error, id)
-  return fail(id, 'INTERNAL', 'RecallIQ could not complete setup. Try again or contact the administrator.')
+  return fail(id, 'INTERNAL', 'TraceRivet could not complete setup. Try again or contact the administrator.')
 }

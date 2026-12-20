@@ -382,7 +382,7 @@ test('an authorized reviewer commits REC-103-B as revision 2 and preserves revis
   assert.equal(reply.ok, true, JSON.stringify(reply))
   assert.equal(reply.data.snapshot.revision, 2)
   assert.equal(reply.data.snapshot.parent, 1)
-  assert.equal(reply.data.snapshot.reviewerId, 'user-1')
+  assert.equal(reply.data.snapshot.reviewerId, 'reviewer')
   assert.equal(reply.data.snapshot.reason, 'Verified consumption record')
   assert.deepEqual(reply.data.snapshot.counts, {
     C: {shipped: 520, warehouse: 320, unknown: 0},
@@ -592,7 +592,7 @@ test('history returns immutable revisions newest first with recorded ranking', a
     U: {shipped: 0, warehouse: 0, unknown: 0},
     X: {shipped: 960, warehouse: 600, unknown: 0},
   })
-  assert.equal(second.reviewerId, 'user-1')
+  assert.equal(second.reviewerId, 'reviewer')
   assert.equal(second.reason, 'Verified consumption record')
   assert.equal(second.sourceVersions['DEV-042'], undefined) // unconfigured, not observed
 })

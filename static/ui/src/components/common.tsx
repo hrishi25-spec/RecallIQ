@@ -1,4 +1,4 @@
-import {Component, useEffect, useId, useRef, type ReactNode} from 'react'
+import {Component, useEffect, useId, useRef, useState, type ReactNode} from 'react'
 import type {Counts, Failure, Status} from '../../../../src/shared/contracts'
 import {FAILURE_TEXT, LOCATION_LABEL, LOCATIONS, STATE_LABEL, STATE_MARK, STATES, formatNumber, locationTotal, stateTotal} from '../model'
 import type {Notice} from '../types'
@@ -24,6 +24,75 @@ export function SourceBadge({status}: {status: string}) {
 
 export function Chip({children, tone = 'neutral'}: {children: ReactNode; tone?: 'neutral' | 'brand' | 'good' | 'warn' | 'danger' | 'sim'}) {
   return <span className={`tr-chip tr-chip--${tone}`}>{children}</span>
+}
+
+// Compact investigation reference. The identifier always comes from the
+// backend snapshot; nothing is hardcoded. An archived selection is explicitly
+// distinguished from the current head.
+export function InvestigationRef({
+  investigationId,
+  revision,
+  headRevision,
+}: {
+  investigationId: string
+  revision: number
+  headRevision?: number
+}) {
+  const [feedback, setFeedback] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+    },
+    []
+  )
+  const archived = headRevision !== undefined && revision !== headRevision
+  const copy = async (trigger: HTMLButtonElement) => {
+    let copied = false
+    try {
+      await navigator.clipboard.writeText(investigationId)
+      copied = true
+    } catch {
+      // Embedded views may not grant the async clipboard API.
+      const area = document.createElement('textarea')
+      area.value = investigationId
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      try {
+        copied = document.execCommand('copy')
+      } catch {
+        copied = false
+      }
+      const restoreFocus = document.activeElement === area
+      area.remove()
+      if (restoreFocus) trigger.focus()
+    }
+    setFeedback(copied ? 'copied' : 'failed')
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => setFeedback('idle'), 2500)
+  }
+  return (
+    <div className="tr-inv-ref">
+      <span className="tr-mono tr-inv-ref__id">{investigationId}</span>
+      <span aria-hidden="true">·</span>
+      <span>Revision {revision}</span>
+      {archived ? <span className="tr-badge tr-badge--u">Archived · head {headRevision}</span> : null}
+      <button
+        type="button"
+        className="tr-button tr-button--small tr-copy-button"
+        onClick={(event) => void copy(event.currentTarget)}
+        aria-label="Copy investigation ID"
+      >
+        Copy
+      </button>
+      <span className={feedback === 'failed' ? 'tr-copy-feedback is-error' : 'tr-copy-feedback'} role="status" aria-live="polite">
+        {feedback === 'copied' ? 'Copied' : feedback === 'failed' ? 'Copy failed' : ''}
+      </span>
+    </div>
+  )
 }
 
 export function Loading({label = 'Loading…'}: {label?: string}) {
@@ -186,7 +255,10 @@ export function Modal({
       }
       const firstItem = items[0]
       const lastItem = items[items.length - 1]
-      if (event.shiftKey && document.activeElement === firstItem) {
+      if (!items.some((item) => item === document.activeElement)) {
+        event.preventDefault()
+        ;(event.shiftKey ? lastItem : firstItem).focus()
+      } else if (event.shiftKey && document.activeElement === firstItem) {
         event.preventDefault()
         lastItem.focus()
       } else if (!event.shiftKey && document.activeElement === lastItem) {

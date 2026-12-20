@@ -236,10 +236,10 @@ function issueFor(error: unknown, slot: EvidenceSlot, product: 'jira' | 'conflue
 function warningsFor(issues: EvidenceIssue[]): string[] {
   const warnings: string[] = []
   if (issues.some((issue) => issue.slot === 'defect')) {
-    warnings.push('The configured Jira defect is unavailable or does not contain valid RecallIQ evidence.')
+    warnings.push('The configured Jira defect is unavailable or does not contain valid TraceRivet evidence.')
   }
   if (issues.some((issue) => issue.slot !== 'defect')) {
-    warnings.push('One or more configured Confluence records are unavailable or do not contain valid RecallIQ evidence.')
+    warnings.push('One or more configured Confluence records are unavailable or do not contain valid TraceRivet evidence.')
   }
   if (issues.some((issue) => issue.reason === 'dataset')) {
     warnings.push('Configured records must use the configured dataset version.')
@@ -248,7 +248,7 @@ function warningsFor(issues: EvidenceIssue[]): string[] {
     warnings.push('Configured records must match the investigated part and their source identity.')
   }
   if (issues.some((issue) => issue.reason === 'ambiguous')) {
-    warnings.push('Configured records contain duplicate RecallIQ record IDs.')
+    warnings.push('Configured records contain duplicate TraceRivet record IDs.')
   }
   if (issues.some((issue) => issue.reason === 'anchor')) {
     warnings.push('Configured Confluence records could not be matched because the Jira defect is unavailable.')

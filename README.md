@@ -1,29 +1,64 @@
-# RecallIQ • Phase 4 engineering handoff
-18 December 2026 | Contract v1 | Feature freeze 20 December at 23:59 IST
+<img src="static/ui/src/assets/brand/iris-bevel-horizontal.svg" alt="TraceRivet" width="280">
 
-**Start here.** This directory is the proposed root of a new repository. Keep recall-spike separate. The working screen is a local contract preview. It uses generated example responses and has no external effects. The Forge entry point deliberately returns NOT_READY until the live handlers and authorization are implemented.
+# TraceRivet
 
-## Run the contract check on Node 24
-From this directory with npm 11, use the committed lockfiles.
+**Automotive recall investigation in Jira** · Iris Bevel · Atlassian Codegeist 2026 project
+
+A supplier rejects a lot of brake-caliper bolts. An approved deviation allows another lot, but which bolts actually went into finished units? TraceRivet connects consumption records to batches and destinations, shows where the evidence runs out and records how a reviewer resolved the uncertainty.
+
+[Run the demo](docs/DEMO.md) · [Architecture](docs/ARCHITECTURE.md) · [Deployment](docs/DEPLOYMENT.md) · [Verification](docs/Phase9.md) · [Handoff](docs/SUBMISSION_CHECKLIST.md)
+
+## One investigation, two saved decisions
+
+The synthetic S1 / BC-BOLT / 4471 investigation covers 2,400 registered units. For B-202, provisional PR-103 left 160 units uncertain, including 60 already shipped. Verified synthetic consumption record REC-103-B established use of the alternate lot.
+
+| Saved revision | Confirmed | Potential | Excluded | Precautionary scope | In scope shipped / warehouse |
+|---|---:|---:|---:|---:|---:|
+| 1 · archived | 840 | 160 | 1,400 | 1,000 | 580 / 420 |
+| 2 · current | 840 | 0 | 1,560 | 840 | 520 / 320 |
+
+**Precautionary scope fell 16%** relative to the original 1,000. The confirmed population stayed the same. All physical data are synthetic. Exclusion applies only to the investigated lot and provides no product safety certification. The example makes no claim about real recalls or savings.
+
+![Local dashboard with synthetic revision 1, scope distribution, batch table and Evidence Navigator](docs/screenshots/phase9/local-overview-1440.png)
+
+*Chromium, 1440 px, local preview with mock services and an illustrative ID. The development site already opens at revision 2.* See the [local history comparison](docs/screenshots/phase9/local-history-1024.png) and [earlier live B-202 trace](docs/screenshots/phase8/02-b202-trace.png).
+
+## How the work moves through TraceRivet
+
+1. Investigate a supplier, part, lot and dataset. Inspect the shipped and warehouse counts, then follow a batch to its physical trace and accessible Jira and Confluence context.
+2. Evidence Navigator ranks gaps by how many decisions could change. ScopeLab compares permitted findings on a copy. A simulation disables Jira actions and evidence commits in the UI.
+3. Preview an evidence request or containment review. A human confirms the exact Jira action. A configured reviewer can separately record verified evidence with a reason, creating an immutable revision.
+4. Ask **TraceRivet Analyst** to explain scope, a batch or hypothetical outcomes. Native Rovo reads saved results. The deterministic TypeScript engine owns classification, ranking and simulation.
+
+React Custom UI calls typed Forge resolvers. Forge validates identity, permissions and saved records, uses installation-scoped KVS and calls Atlassian products as the invoking user. Jira is required. Optional Confluence provides documentary context. Only configured, readable records contribute live context. Missing coverage is reported. No external model provider or autonomous disposition is involved.
+
+## Run locally
+
+Use Node.js 24, npm 11 and the committed lockfiles. Run from the repository root.
 
 ```sh
 npm ci
 npm --prefix static/ui ci
 npm run check
 npm test
-node test/export.mjs
-npm run build:ui
 npm --prefix static/ui test
+npm run build:ui
+node test/export.mjs
+git diff --exit-code -- examples
+git diff --check
 npm --prefix static/ui run dev
 ```
 
-Open the local URL printed by Vite. The product UI is TraceRivet (Iris Bevel identity); it talks to the Forge resolvers through the typed bridge adapter in `static/ui/src/client.ts`. The UI regression suite runs under native Node with jsdom and a test-only esbuild loader. `dev-preview.html` is a local design harness with a mocked resolver client and is not part of the Forge build.
+Open `/dev-preview.html` at the printed Vite origin and click **Investigate**. Use `?mode=setup` for first-run layout. This harness uses the real fixture and mocked adapters. It cannot verify native Rovo or the installed workspace. The production entry is `static/ui/index.html`. Generated examples are deterministic references and should never be edited by hand.
 
-## Phase 5 registration • Hrishi only
-1. Work in a fresh folder. Copy manifest.template.yml to manifest.yml and remove the placeholder app.id line. Register a new app with the authenticated Forge CLI using `forge register` from that root, or copy the app ID generated by a fresh Forge scaffold you own into the template. Confirm the ID differs from recall-spike. All developers use the same final manifest.
-2. Build the UI, run `forge lint` on the registered app and resolve any CLI-specific manifest or scope findings. Deploy only to development for initial testing. Add Mayukh and Soham through the Developer Console. Each developer checks their own environment before deploying. Never share a token.
-3. Install into Jira on the intended test site, connect optional Confluence on that same site and check live data as a restricted user too. The Jira Docs link for the team space is a separate concern. Do not use team documentation as synthetic evidence.
-4. Verify the independent installation path before any release. Registration, lint, deployment, real data reads, writes, live authorization, and T01–T06 are pending.
+## Installation and limitations
 
-## Start in parallel
-Read docs/PRD.md and docs/Architecture.md, then give each developer only their corresponding file in docs/prompts. Sahil uses docs/Slides.md. Use examples/dataset.json for inspection, src/engine/fixture.ts for edits and test/export.mjs to regenerate examples. Never hand-edit the generated counts. The reference implementation covers one position and a single assembly layer in fixture v1. It does not implement general traversal, revision storage or access control.
+Use the existing registered app, run `forge lint` after building, and follow the [development runbook](docs/DEPLOYMENT.md) for deployment, product connections, reviewer allowlisting and mappings. Do not reinitialize the demonstration installation. Existing reservations depend on legacy RecallIQ Jira wording and correlation labels.
+
+The bounded v1 scenario has one required bolt position. Contextual approvals cannot establish physical installation. Access depends on current grants. Integrity checks detect corruption, and ambiguous Jira results may require human reconciliation. [Phase 9](docs/Phase9.md) distinguishes automated checks, historical evidence and outstanding live checks.
+
+## Team and licensing
+
+Project responsibilities from the [team brief](docs/PRD.md) and [slides brief](docs/Slides.md) are Hrishi (Forge and integration), Mayukh (engine and fixtures), Soham (dashboard and UI) and Sahil (presentation).
+
+The repository declares no project license. The bundled fonts retain their [individual license notices](static/ui/public/licenses/).
