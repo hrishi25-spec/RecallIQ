@@ -2,7 +2,7 @@ import {randomBytes} from 'node:crypto'
 import type {Action, Dataset} from '../shared/contracts'
 import {decodeUnitStates, type RevisionSnapshot} from '../engine/snapshot'
 import {AppError} from './reply'
-import {digestOf} from './store'
+import {canonicalJson, digestOf} from './store'
 
 // Server-owned action planning. Every field that reaches Jira is derived from
 // the canonical saved revision, never from the browser.
@@ -344,8 +344,10 @@ export function validateActionDocument(input: {
   bodyText: string
 }): void {
   const rendered = buildAdf(input.blocks)
+  // Stored descriptions round-trip through KVS, which does not preserve key
+  // order, so this comparison is canonical rather than raw JSON text.
   if (
-    JSON.stringify(rendered.description) !== JSON.stringify(input.description) ||
+    canonicalJson(rendered.description) !== canonicalJson(input.description) ||
     rendered.bodyText !== input.bodyText ||
     input.actionIdentity !== actionIdentity(input.action, input.project) ||
     input.correlationId !== correlationId(input.actionIdentity) ||
