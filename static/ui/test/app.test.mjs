@@ -254,13 +254,13 @@ test('trace view renders backend edges and groups permitted sources', async () =
   await unmount()
 })
 
-test('Rovo dialog is explicitly pending, closes with Escape and restores focus', async () => {
+test('Rovo dialog reports its unavailable state, closes with Escape and restores focus', async () => {
   const client = fakeClient({})
   const {container, unmount} = await render(app({client, initialStatus: readyStatus}))
   const trigger = button(container, 'Ask Rovo')
   trigger.focus()
   await click(trigger)
-  assert.ok(container.textContent.includes('Rovo integration pending'))
+  assert.ok(container.textContent.includes('unavailable in this local preview'))
   assert.ok(!container.textContent.includes('Why is B-202 uncertain?'))
 
   await actEscape()
@@ -807,5 +807,33 @@ test('F-03 changing the project key keeps correlation but disables refresh', asy
   await click(button(container, 'Change project key'))
   assert.ok(container.textContent.includes('recalliq-0123456789abcdef'))
   assert.equal(button(container, 'Refresh preview').disabled, true)
+  await unmount()
+})
+
+test('Ask Rovo launches the native agent with the current investigation context', async () => {
+  const launches = []
+  const launcher = {
+    async isEnabled() {
+      return true
+    },
+    async open(payload) {
+      launches.push(payload)
+    },
+  }
+  const client = fakeClient({investigate: ok(baseline4471)})
+  const {container, unmount} = await render(
+    app({client, rovo: launcher, initialStatus: readyStatus, initialLot: lot4471})
+  )
+  await click(button(container, 'Investigate'))
+  await click(button(container, 'Ask Rovo'))
+  await act(async () => {})
+  const prompt = container.querySelector('.tr-rovo-prompt').textContent
+  assert.ok(prompt.includes(baseline4471.investigationId))
+  assert.ok(prompt.includes('Saved revision: 1'))
+  await click(button(container, 'Open TraceRivet Analyst'))
+  assert.equal(launches.length, 1)
+  assert.equal(launches[0].agentName, 'TraceRivet Analyst')
+  assert.equal(launches[0].agentKey, 'tracerivet-analyst')
+  assert.ok(launches[0].prompt.includes(baseline4471.investigationId))
   await unmount()
 })

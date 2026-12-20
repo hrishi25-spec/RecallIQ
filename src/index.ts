@@ -13,6 +13,7 @@ import {
   type JiraRequestOptions,
 } from './platform/jira'
 import {createResolvers, type ResolverRequest} from './platform/resolvers'
+import {createRovoActions} from './platform/rovo'
 import {PlatformStore, type KV} from './platform/store'
 
 // Forge bindings. This is the only module that touches the Forge SDK; the
@@ -113,3 +114,17 @@ for (const [name, handler] of Object.entries(resolvers)) {
 }
 
 export const handler = resolver.getDefinitions()
+
+// Native Rovo action entry points. Rovo functions receive (payload, context),
+// unlike resolver requests; the Rovo layer adapts trusted identity and reuses
+// the read-only resolver handlers.
+const rovoActions = createRovoActions({resolvers})
+
+export const rovoExplainScope = (payload: unknown, context: unknown) =>
+  rovoActions.explainScope(payload, context)
+
+export const rovoExplainBatch = (payload: unknown, context: unknown) =>
+  rovoActions.explainBatch(payload, context)
+
+export const rovoCompareOutcomes = (payload: unknown, context: unknown) =>
+  rovoActions.compareOutcomes(payload, context)

@@ -1504,6 +1504,25 @@ td small {
   align-items: start;
 }
 
+.tr-rovo__body {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 10px;
+}
+
+.tr-rovo-prompt {
+  margin: 8px 0;
+  padding: 11px 12px;
+  border: 1px solid var(--tr-border);
+  border-radius: 8px;
+  background: #faf8fb;
+  font-family: var(--tr-font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Feedback -------------------------------------------------------------- */
 
 .tr-notice {

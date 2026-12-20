@@ -10,10 +10,12 @@ import {ScopeLabView} from './components/ScopeLab'
 import {HistoryView} from './components/History'
 import {ActionDialog} from './components/ActionDialog'
 import {RovoDialog} from './components/RovoDialog'
+import {contextPrompt, type RovoLauncher} from './rovo'
 import {EmptyState, Loading, NoticeBox, StatusFailure, StatusHealth, failureNotice} from './components/common'
 
 export type AppProps = {
   client: Client
+  rovo?: RovoLauncher
   initialStatus?: Status
   initialLot?: Partial<Lot>
   initialProjectKey?: string
@@ -21,7 +23,7 @@ export type AppProps = {
 
 const EMPTY_LOT: Lot = {supplierId: '', partId: '', lotId: '', datasetVersion: ''}
 
-export function App({client, initialStatus, initialLot, initialProjectKey = ''}: AppProps) {
+export function App({client, rovo, initialStatus, initialLot, initialProjectKey = ''}: AppProps) {
   const [status, setStatus] = useState<Status | null>(initialStatus ?? null)
   const [statusPhase, setStatusPhase] = useState<'loading' | 'ready' | 'failed'>(
     initialStatus ? 'ready' : 'loading'
@@ -38,7 +40,7 @@ export function App({client, initialStatus, initialLot, initialProjectKey = ''}:
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [actionBase, setActionBase] = useState<Omit<Action, 'projectKey'> | null>(null)
-  const [rovoOpen, setRovoOpen] = useState(false)
+  const [rovoPrompt, setRovoPrompt] = useState<string | null>(null)
   const [historyRevisions, setHistoryRevisions] = useState<Snapshot[]>([])
   const [historySelected, setHistorySelected] = useState<number | null>(null)
   const [historyLoading, setHistoryLoading] = useState(false)
@@ -375,6 +377,23 @@ export function App({client, initialStatus, initialLot, initialProjectKey = ''}:
     }
   }
 
+  const launchRovo = (input: {
+    intent: string
+    batchId?: string
+    gapId?: string
+    outcomeId?: string
+    simulation?: boolean
+  }) => {
+    setRovoPrompt(
+      contextPrompt({
+        ...input,
+        ...(snapshot
+          ? {investigationId: snapshot.investigationId, revision: snapshot.revision}
+          : {}),
+      })
+    )
+  }
+
   const openAction = (kind: 'gap' | 'batch', id: string, type: 'evidence' | 'containment') => {
     if (
       !snapshot ||
@@ -453,7 +472,7 @@ export function App({client, initialStatus, initialLot, initialProjectKey = ''}:
         onView={openView}
         status={status}
         breadcrumb={view === 'overview' ? 'Investigation' : view === 'trace' ? 'Trace & evidence' : view === 'scope' ? 'ScopeLab' : 'Decision history'}
-        onAskRovo={() => setRovoOpen(true)}
+        onAskRovo={() => launchRovo({intent: 'help me interpret the current investigation'})}
         onSetup={() => setSetupVisible(true)}
         actionsDisabled={snapshot === null}
       >
@@ -543,13 +562,24 @@ export function App({client, initialStatus, initialLot, initialProjectKey = ''}:
                 setSelectedBatch(batchId)
                 setView('trace')
               }}
-              onAskRovo={() => setRovoOpen(true)}
+              onAskRovo={() => launchRovo({intent: 'help me interpret the current investigation'})}
+              onExplainGap={(gapId, batchId) =>
+                launchRovo({intent: 'explain this evidence gap', gapId, batchId})
+              }
               writesDisabled={busy !== null || simulation !== null || statusPhase !== 'ready'}
               canCreate={status?.canCreate === true && statusPhase === 'ready'}
               registered={registered}
             />
           ) : view === 'trace' ? (
-            <TraceView client={client} snapshot={snapshot} batchId={selectedBatch} onSelectBatch={setSelectedBatch} />
+            <TraceView
+              client={client}
+              snapshot={snapshot}
+              batchId={selectedBatch}
+              onSelectBatch={setSelectedBatch}
+              onExplainBatch={(batchId) =>
+                launchRovo({intent: 'explain the physical trace and evidence for this batch', batchId})
+              }
+            />
           ) : view === 'scope' ? (
             <ScopeLabView
               snapshot={snapshot}
@@ -562,7 +592,16 @@ export function App({client, initialStatus, initialLot, initialProjectKey = ''}:
               onSimulate={simulate}
               onReset={clearSimulation}
               onPreviewEvidence={(gapId) => openAction('gap', gapId, 'evidence')}
-              onAskRovo={() => setRovoOpen(true)}
+              onAskRovo={(input) =>
+                launchRovo({
+                  intent: input.simulation
+                    ? 'compare this hypothetical simulated outcome'
+                    : 'compare permitted outcomes for this gap',
+                  gapId: input.gapId,
+                  outcomeId: input.outcomeId,
+                  simulation: input.simulation,
+                })
+              }
               busy={busy !== null}
               canCreate={status?.canCreate === true && statusPhase === 'ready'}
               registered={registered}
@@ -602,7 +641,9 @@ export function App({client, initialStatus, initialLot, initialProjectKey = ''}:
           onClose={() => setActionBase(null)}
         />
       ) : null}
-      {rovoOpen ? <RovoDialog onClose={() => setRovoOpen(false)} /> : null}
+      {rovoPrompt !== null ? (
+        <RovoDialog launcher={rovo} prompt={rovoPrompt} onClose={() => setRovoPrompt(null)} />
+      ) : null}
     </>
   )
 }
