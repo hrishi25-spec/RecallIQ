@@ -12,7 +12,7 @@ app:
 modules:
   jira:globalPage:
     - key: recalliq-investigation
-      title: RecallIQ
+      title: TraceRivet
       resource: dashboard
       resolver:
         function: backend

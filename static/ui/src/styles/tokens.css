@@ -1,0 +1,81 @@
+/* Iris Bevel design tokens. Brand colour is independent of exposure state. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/inter/Inter_400Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/inter/Inter_700Bold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Space Grotesk';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/space-grotesk/SpaceGrotesk_700Bold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'DM Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/dm-mono/DMMono_400Regular.ttf') format('truetype');
+}
+
+:root {
+  /* Approved brand palette */
+  --tr-primary: #401e50;
+  --tr-accent: #fa859b;
+  --tr-ink: #291833;
+  --tr-canvas: #f6f4f8;
+  --tr-surface: #ffffff;
+  --tr-border: #e6e0e9;
+  --tr-muted: #716a79;
+
+  --tr-confirmed: #a42d38;
+  --tr-confirmed-bg: #fcebed;
+  --tr-confirmed-chart: #b8424c;
+  --tr-potential: #855109;
+  --tr-potential-bg: #fff2d9;
+  --tr-potential-chart: #e2a64a;
+  --tr-potential-hatch: #a96b16;
+  --tr-excluded: #475568;
+  --tr-excluded-bg: #ecf0f4;
+  --tr-excluded-chart: #a0aeba;
+  --tr-simulation: #1f5fa5;
+  --tr-simulation-bg: #eaf4ff;
+
+  /* Derived interface palette */
+  --tr-primary-soft: #f0e8f4;
+  --tr-primary-hover: #592a6c;
+  --tr-accent-soft: #fde8ed;
+  --tr-focus: #82539f;
+  --tr-danger: #8f1d27;
+  --tr-danger-bg: #fbe9ea;
+  --tr-success: #1f6b45;
+  --tr-success-bg: #e8f5ee;
+  --tr-warning: #7a4a06;
+  --tr-warning-bg: #fff4df;
+
+  /* Geometry */
+  --tr-radius-card: 13px;
+  --tr-radius-control: 8px;
+  --tr-radius-pill: 999px;
+  --tr-sidebar-width: 236px;
+  --tr-gap: 18px;
+  --tr-shadow: 0 1px 2px rgb(41 24 51 / 6%);
+  --tr-shadow-dialog: 0 18px 50px rgb(41 24 51 / 28%);
+
+  /* Typography */
+  --tr-font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --tr-font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --tr-font-mono: 'DM Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  color-scheme: light;
+}
