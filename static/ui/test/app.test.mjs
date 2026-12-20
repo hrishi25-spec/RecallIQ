@@ -371,6 +371,13 @@ test('modal focus is trapped and restored', async () => {
     )
   )
   const buttons = all(container, 'button')
+  const dialog = container.querySelector('[role="dialog"]')
+  dialog.focus()
+  await pressKey('Tab')
+  assert.equal(document.activeElement, buttons[0])
+  dialog.focus()
+  await pressKey('Tab', true)
+  assert.equal(document.activeElement, buttons.at(-1))
   buttons[buttons.length - 1].focus()
   await pressKey('Tab')
   assert.equal(document.activeElement, buttons[0])
@@ -835,5 +842,79 @@ test('Ask Rovo launches the native agent with the current investigation context'
   assert.equal(launches[0].agentName, 'TraceRivet Analyst')
   assert.equal(launches[0].agentKey, 'tracerivet-analyst')
   assert.ok(launches[0].prompt.includes(baseline4471.investigationId))
+  await unmount()
+})
+
+test('both shell launchers target the selected archive only in history and restore focus', async () => {
+  const prompts = []
+  const rovo = {async isEnabled() {return true}, async open({prompt}) {prompts.push(prompt)}}
+  const client = fakeClient({investigate: ok(snapshot2), history: ok({revisions: historyReplies})})
+  const {container, unmount} = await render(app({client, rovo, initialStatus: readyStatus, initialLot: lot4471}))
+  await click(button(container, 'Investigate'))
+  await click(button(container, 'Decision history'))
+  assert.ok(!container.textContent.includes(snapshot2.reviewerId))
+  await click(button(container, 'Revision 1'))
+  assert.match(container.textContent, /Archived · head 2/)
+  for (const label of ['Ask Rovo', 'TraceRivet Analyst']) {
+    const trigger = button(container, label)
+    trigger.focus()
+    await click(trigger)
+    await click(button(container, 'Open TraceRivet Analyst'))
+    assert.equal(container.querySelector('[role="dialog"]'), null)
+    assert.equal(document.activeElement, trigger)
+    assert.match(prompts.at(-1), /Saved revision: 1\./)
+  }
+  await click(button(container, 'Investigation'))
+  await click(button(container, 'Ask Rovo'))
+  await click(button(container, 'Open TraceRivet Analyst'))
+  assert.match(prompts.at(-1), /Saved revision: 2\./)
+  await unmount()
+})
+
+test('gap, trace and ScopeLab launchers send bounded context and dismiss after success', async () => {
+  const prompts = []
+  const rovo = {async isEnabled() {return true}, async open({prompt}) {prompts.push(prompt)}}
+  const client = fakeClient({investigate: ok(baseline4471), explain: ok(explainB202), simulate: ok(diffA)})
+  const {container, unmount} = await render(app({client, rovo, initialStatus: readyStatus, initialLot: lot4471}))
+  const explain = async () => {
+    await click(button(container, 'Explain with Rovo'))
+    await click(button(container, 'Open TraceRivet Analyst'))
+    assert.equal(container.querySelector('[role="dialog"]'), null)
+    assert.ok(prompts.at(-1).includes(baseline4471.investigationId))
+    assert.match(prompts.at(-1), /Saved revision: 1\./)
+  }
+  await click(button(container, 'Investigate'))
+  await explain()
+  assert.match(prompts.at(-1), /B-202.*EC-001/)
+  await click(button(container, 'B-202'))
+  await click(button(container, 'Trace & evidence'))
+  await explain()
+  assert.match(prompts.at(-1), /Finished batch: B-202/)
+  await click(button(container, 'ScopeLab'))
+  await explain()
+  assert.match(prompts.at(-1), /EC-001/)
+  await click(button(container, 'Simulate outcome'))
+  await explain()
+  assert.match(prompts.at(-1), /REC-103-A.*hypothetical simulation/)
+  assert.equal(prompts.length, 4)
+  await unmount()
+})
+
+test('a pending Rovo launch remains single-flight after Escape and reopening from another trigger', async () => {
+  const pending = deferred()
+  let calls = 0
+  const rovo = {async isEnabled() {return true}, open() {calls++; return pending.promise}}
+  const {container, unmount} = await render(app({client: fakeClient(), rovo, initialStatus: readyStatus}))
+  await click(button(container, 'Ask Rovo'))
+  await click(button(container, 'Open TraceRivet Analyst'))
+  await click(button(container, 'Opening Rovo'))
+  await actEscape()
+  await click(button(container, 'TraceRivet Analyst'))
+  assert.equal(button(container, 'Opening Rovo').disabled, true)
+  await click(button(container, 'Opening Rovo'))
+  assert.equal(calls, 1)
+  await resolveDeferred(pending)
+  assert.ok(container.querySelector('[role="dialog"]'))
+  assert.equal(button(container, 'Open TraceRivet Analyst').disabled, false)
   await unmount()
 })

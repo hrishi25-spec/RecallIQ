@@ -797,7 +797,7 @@ test('a revision committed during reservation prevents an otherwise stale Jira w
   assert.equal(world.calls.create, 0)
 })
 
-test('historical reserved actions can reconcile after the original preview expires or disappears', async () => {
+test('legacy RecallIQ reservation reconciles after head advances and preview expires without another POST', async () => {
   let clock = Date.parse('2026-12-18T00:00:00.000Z')
   const world = jiraWorld({create: async (input, issues) => {
     const issue = makeIssue(input, 1)
@@ -808,6 +808,11 @@ test('historical reserved actions can reconcile after the original preview expir
   const action = evidence(inv)
   const p = await preview(handlers, action)
   assert.equal((await confirm(handlers, action, p.previewId)).data.status, 'unknown')
+  // Freeze the Phase 8 fixture's Jira text, labels and projected ADF digest.
+  const reserved = deps.kv.map.get(actionKey(storedPreview(deps, p.previewId).actionIdentity))
+  assert.equal(reserved.summary, 'RecallIQ evidence BC-BOLT lot 4471 EC-001')
+  assert.deepEqual(reserved.labels, ['recalliq', 'recalliq-f878c5c64d4b031a', 'recalliq-evidence'])
+  assert.equal(reserved.descriptionDigest, '10cc261b0eb26a8bb805b9ee7e7227d9249f4f28d6b67e9e843b2cd5421a4fab')
   const committed = await call(handlers, 'commitEvidence', {
     investigationId: inv, expectedRevision: 1, recordId: 'REC-103-B',
     reason: 'Verified consumption record', confirmed: true,

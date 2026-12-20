@@ -141,29 +141,31 @@ export function ScopeLabView({
                     <CountTable title="After" counts={active.diff.after} />
                   </div>
                   <h3>Classification changes</h3>
-                  <table>
-                    <caption className="tr-visually-hidden">Before and after counts by classification and location</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Classification</th>
-                        <th scope="col">Location</th>
-                        <th scope="col" className="tr-num">Before</th>
-                        <th scope="col" className="tr-num">After</th>
-                        <th scope="col" className="tr-num">Change</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {countDeltas(active.diff).map((row) => (
-                        <tr key={`${row.state}-${row.location}`}>
-                          <td>{STATE_LABEL[row.state]}</td>
-                          <td>{LOCATION_LABEL[row.location]}</td>
-                          <td className="tr-num">{formatNumber(row.before)}</td>
-                          <td className="tr-num">{formatNumber(row.after)}</td>
-                          <td className="tr-num">{formatDelta(row.delta)}</td>
+                  <div className="tr-table-scroll" tabIndex={0} role="region" aria-label="Classification changes">
+                    <table>
+                      <caption className="tr-visually-hidden">Before and after counts by classification and location</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Classification</th>
+                          <th scope="col">Location</th>
+                          <th scope="col" className="tr-num">Before</th>
+                          <th scope="col" className="tr-num">After</th>
+                          <th scope="col" className="tr-num">Change</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {countDeltas(active.diff).map((row) => (
+                          <tr key={`${row.state}-${row.location}`}>
+                            <td>{STATE_LABEL[row.state]}</td>
+                            <td>{LOCATION_LABEL[row.location]}</td>
+                            <td className="tr-num">{formatNumber(row.before)}</td>
+                            <td className="tr-num">{formatNumber(row.after)}</td>
+                            <td className="tr-num">{formatDelta(row.delta)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                   <div className="tr-detail-grid">
                     <div>
                       <small>Changed units</small>

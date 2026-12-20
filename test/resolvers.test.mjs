@@ -173,7 +173,7 @@ test('replay readiness reflects a storage failure in the post-initialization sta
   const reply = await call(handlers, 'setupDemo', mapping)
   assert.equal(reply.ok, true)
   assert.equal(reply.data.ready, false)
-  assert.match(reply.warnings.join(' '), /Stored RecallIQ configuration is unavailable/)
+  assert.match(reply.warnings.join(' '), /Stored TraceRivet configuration is unavailable/)
 })
 
 test('setup rejects a page whose structured kind disagrees with its slot', async () => {
@@ -540,7 +540,7 @@ test('missing published data fails closed with accurate recovery', async () => {
   const status = await call(handlers, 'status', {})
   assert.equal(status.ok, true)
   assert.equal(status.data.ready, false)
-  assert.match(status.warnings.join(' '), /Contact the RecallIQ administrator/)
+  assert.match(status.warnings.join(' '), /Contact the TraceRivet administrator/)
   assert.doesNotMatch(status.warnings.join(' '), /Run setup again/)
 
   const setup = await call(handlers, 'setupDemo', mapping)
@@ -558,7 +558,7 @@ test('corrupted configuration is never reported ready or regenerated', async () 
   const status = await call(handlers, 'status', {})
   assert.equal(status.ok, true)
   assert.equal(status.data.ready, false)
-  assert.match(status.warnings.join(' '), /Contact the RecallIQ administrator/)
+  assert.match(status.warnings.join(' '), /Contact the TraceRivet administrator/)
 
   const setup = await call(handlers, 'setupDemo', mapping)
   assert.equal(setup.code, 'INTERNAL')

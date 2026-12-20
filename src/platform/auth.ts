@@ -54,6 +54,6 @@ export function isReviewer(context: TrustedContext, allowlist: ReadonlySet<strin
 
 export function requireReviewer(context: TrustedContext, allowlist: ReadonlySet<string>): void {
   if (!isReviewer(context, allowlist)) {
-    throw new AppError('FORBIDDEN', 'Ask a configured RecallIQ reviewer to run setup.')
+    throw new AppError('FORBIDDEN', 'This operation requires a configured TraceRivet reviewer.')
   }
 }

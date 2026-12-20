@@ -5,6 +5,10 @@ import {RovoDialog} from '../src/components/RovoDialog.tsx'
 import {AGENT_KEY, AGENT_NAME, contextPrompt, createRovoLauncher} from '../src/rovo.ts'
 import {act, button, click, render} from './support.mjs'
 
+function dialog(props) {
+  return createElement(RovoDialog, {busy: false, onBusyChange: () => {}, ...props})
+}
+
 function launcher(overrides = {}) {
   const calls = []
   return {
@@ -60,10 +64,11 @@ test('context prompts carry minimal identifiers only', () => {
   assert.match(general, /No investigation is selected/)
 })
 
-test('the dialog launches the native agent once', async () => {
+test('the dialog launches the native agent once and dismisses itself', async () => {
   const fake = launcher()
+  let closed = 0
   const {container, unmount} = await render(
-    createElement(RovoDialog, {launcher: fake, prompt: 'Investigation: INV-0123456789abcdef.', onClose: () => {}})
+    dialog({launcher: fake, prompt: 'Investigation: INV-0123456789abcdef.', onClose: () => {closed++}})
   )
   assert.ok(container.textContent.includes('Open TraceRivet Analyst'))
   await click(button(container, 'Open TraceRivet Analyst'))
@@ -74,17 +79,20 @@ test('the dialog launches the native agent once', async () => {
       prompt: 'Investigation: INV-0123456789abcdef.',
     },
   ])
-  assert.ok(container.textContent.includes('Rovo chat was requested'))
+  // The native panel is open, so the launcher closes itself...
+  assert.equal(closed, 1)
+  // ...and cannot launch a second time even if the parent keeps it mounted.
+  assert.equal(button(container, 'Open TraceRivet Analyst'), null)
   await unmount()
 })
 
 test('the dialog reports disabled and unsupported Rovo states', async () => {
   const disabled = launcher({enabled: false})
-  const first = await render(createElement(RovoDialog, {launcher: disabled, prompt: 'x', onClose: () => {}}))
+  const first = await render(dialog({launcher: disabled, prompt: 'x', onClose: () => {}}))
   assert.ok(first.container.textContent.includes('Rovo is not enabled for this site'))
   await first.unmount()
 
-  const second = await render(createElement(RovoDialog, {prompt: 'x', onClose: () => {}}))
+  const second = await render(dialog({prompt: 'x', onClose: () => {}}))
   assert.ok(second.container.textContent.includes('unavailable in this local preview'))
   assert.ok(!second.container.textContent.includes('Rovo chat was requested'))
   await second.unmount()
@@ -93,10 +101,13 @@ test('the dialog reports disabled and unsupported Rovo states', async () => {
 test('a rejected launch is shown as an error, never as an answer', async () => {
   const fake = launcher({reject: true})
   const {container, unmount} = await render(
-    createElement(RovoDialog, {launcher: fake, prompt: 'Investigation: INV-0123456789abcdef.', onClose: () => {}})
+    dialog({launcher: fake, prompt: 'Investigation: INV-0123456789abcdef.', onClose: () => {}})
   )
   await click(button(container, 'Open TraceRivet Analyst'))
   assert.ok(container.textContent.includes('Rovo could not be opened'))
+  assert.equal(document.activeElement, button(container, 'Retry'))
+  await click(button(container, 'Retry'))
+  assert.equal(document.activeElement, button(container, 'Open TraceRivet Analyst'))
   assert.ok(!container.textContent.includes('Rovo chat was requested'))
   await unmount()
 })
@@ -112,7 +123,7 @@ test('retry rechecks Rovo availability instead of assuming it is ready', async (
     async open() {},
   }
   const {container, unmount} = await render(
-    createElement(RovoDialog, {launcher: flaky, prompt: 'x', onClose: () => {}})
+    dialog({launcher: flaky, prompt: 'x', onClose: () => {}})
   )
   assert.ok(container.textContent.includes('Rovo availability could not be checked'))
   assert.equal(button(container, 'Open TraceRivet Analyst'), null)

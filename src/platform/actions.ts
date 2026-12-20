@@ -73,14 +73,14 @@ export function actionIdentity(action: Action, project: ActionProject): string {
 }
 
 export function correlationId(identity: string): string {
-  if (!ACT.test(identity)) throw new AppError('INTERNAL', 'RecallIQ could not identify this action.')
+  if (!ACT.test(identity)) throw new AppError('INTERNAL', 'TraceRivet could not identify this action.')
   return `recalliq-${identity.slice(4)}`
 }
 
 // Both components are validated server-side; quoting keeps JQL values exact.
 export function correlationJql(projectKey: string, correlation: string): string {
   if (!/^[A-Z][A-Z0-9_]{0,31}$/.test(projectKey)) throw new AppError('INVALID_INPUT', 'Check the configured Jira project.')
-  if (!CORRELATION.test(correlation)) throw new AppError('INTERNAL', 'RecallIQ could not identify this action.')
+  if (!CORRELATION.test(correlation)) throw new AppError('INTERNAL', 'TraceRivet could not identify this action.')
   return `project = "${projectKey}" AND labels = "${correlation}"`
 }
 
@@ -142,7 +142,7 @@ export function planAction(input: {
     const selected = gap.unitIds.map((id) => {
       const unit = units.get(id)
       if (!unit || unit.batchId !== gap.batchId) {
-        throw new AppError('INTERNAL', 'Stored RecallIQ investigation data is inconsistent. Contact the RecallIQ administrator.')
+        throw new AppError('INTERNAL', 'Stored TraceRivet investigation data is inconsistent. Contact the TraceRivet administrator.')
       }
       return unit
     })
@@ -151,15 +151,17 @@ export function planAction(input: {
     const modelledImpact = ranked?.impact ?? null
     const modelledShipped = ranked?.shipped ?? null
     if (gap.options.length > 0 && (modelledImpact === null || modelledShipped === null)) {
-      throw new AppError('INTERNAL', 'Stored RecallIQ investigation data is inconsistent. Contact the RecallIQ administrator.')
+      throw new AppError('INTERNAL', 'Stored TraceRivet investigation data is inconsistent. Contact the TraceRivet administrator.')
     }
     if (
       modelledImpact !== null &&
       (modelledImpact > selected.length || modelledShipped === null || modelledShipped > impact.shipped)
     ) {
-      throw new AppError('INTERNAL', 'Stored RecallIQ investigation data is inconsistent. Contact the RecallIQ administrator.')
+      throw new AppError('INTERNAL', 'Stored TraceRivet investigation data is inconsistent. Contact the TraceRivet administrator.')
     }
     const blocks: AdfBlock[] = [
+      // Jira document copy is part of the immutable action contract: existing
+      // reservations store this exact text and are reconciled against it.
       {kind: 'heading', text: 'RecallIQ evidence verification request'},
       ...common.slice(0, 5),
       {kind: 'paragraph', text: 'Requested action: evidence verification'},
@@ -355,7 +357,7 @@ export function validateActionDocument(input: {
     input.summary.length === 0 ||
     input.summary.length > 255
   ) {
-    throw new AppError('INTERNAL', 'Stored RecallIQ action data is inconsistent. Contact the RecallIQ administrator.')
+    throw new AppError('INTERNAL', 'Stored TraceRivet action data is inconsistent. Contact the TraceRivet administrator.')
   }
 }
 
@@ -363,7 +365,7 @@ export function validateActionDocument(input: {
 // never from an upstream or client-supplied URL.
 export function issueUrl(siteUrl: string | undefined, issueKey: string): string {
   if (!/^[A-Z][A-Z0-9_]{0,31}-\d{1,10}$/.test(issueKey)) {
-    throw new AppError('INTERNAL', 'RecallIQ could not verify the Jira issue identity.')
+    throw new AppError('INTERNAL', 'TraceRivet could not verify the Jira issue identity.')
   }
   if (siteUrl) {
     try {
