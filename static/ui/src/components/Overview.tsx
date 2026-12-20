@@ -16,6 +16,7 @@ export function OverviewView({
   onPreviewContainment,
   onExploreTrace,
   onAskRovo,
+  onExplainGap,
   writesDisabled,
   canCreate,
   registered,
@@ -32,6 +33,7 @@ export function OverviewView({
   onPreviewContainment: (batchId: string) => void
   onExploreTrace: (batchId: string) => void
   onAskRovo: () => void
+  onExplainGap: (gapId: string, batchId: string) => void
   writesDisabled: boolean
   canCreate: boolean
   registered: number
@@ -78,6 +80,7 @@ export function OverviewView({
           onOpenScope={onOpenScope}
           onPreviewEvidence={onPreviewEvidence}
           onAskRovo={onAskRovo}
+          onExplainGap={onExplainGap}
           writesDisabled={writesDisabled}
           canCreate={canCreate}
         />
@@ -288,6 +291,7 @@ function EvidenceNavigator({
   onOpenScope,
   onPreviewEvidence,
   onAskRovo,
+  onExplainGap,
   writesDisabled,
   canCreate,
 }: {
@@ -297,6 +301,7 @@ function EvidenceNavigator({
   onOpenScope: (id: string) => void
   onPreviewEvidence: (id: string) => void
   onAskRovo: () => void
+  onExplainGap: (gapId: string, batchId: string) => void
   writesDisabled: boolean
   canCreate: boolean
 }) {
@@ -364,7 +369,11 @@ function EvidenceNavigator({
                 >
                   Preview Jira evidence request
                 </button>
-                <button type="button" className="tr-button tr-button--ghost" onClick={onAskRovo}>
+                <button
+                  type="button"
+                  className="tr-button tr-button--ghost"
+                  onClick={() => onExplainGap(gap.gapId, gap.batchId)}
+                >
                   Explain with Rovo
                 </button>
               </div>

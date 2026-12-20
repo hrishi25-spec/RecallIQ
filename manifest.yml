@@ -16,12 +16,101 @@ modules:
       resource: dashboard
       resolver:
         function: backend
+  rovo:agent:
+    - key: tracerivet-analyst
+      name: TraceRivet Analyst
+      description: Evidence-grounded automotive recall investigation assistant.
+      icon: resource:tracerivet-agent;icons/iris-bevel-mark.svg
+      prompt: resource:tracerivet-agent;prompts/trace-rivet-analyst.md
+      conversationStarters:
+        - What is the precautionary recall scope of this investigation?
+        - Which affected units have already been shipped?
+        - Why is batch B-202 classified as potentially exposed?
+        - Which evidence should we verify first?
+        - What changes if lot 4472 was installed instead?
+        - Does an approved engineering deviation prove material installation?
+      actions:
+        - tracerivet-explain-scope
+        - tracerivet-explain-batch
+        - tracerivet-compare-outcomes
+  action:
+    - key: tracerivet-explain-scope
+      name: Explain investigation scope
+      function: rovoExplainScope
+      actionVerb: GET
+      description: Read a saved investigation revision and return its exposure, precautionary scope, location breakdown, batches, ranked evidence gaps and source coverage. This action is read-only.
+      inputs:
+        investigationId:
+          title: Investigation ID
+          type: string
+          required: true
+          description: Saved TraceRivet investigation identifier beginning with INV-.
+        revision:
+          title: Saved revision
+          type: integer
+          required: false
+          description: Optional saved revision number. Defaults to the current head.
+    - key: tracerivet-explain-batch
+      name: Explain batch trace and evidence
+      function: rovoExplainBatch
+      actionVerb: GET
+      description: Read the physical trace, permitted evidence sources, reason codes and candidate records for one finished batch in a saved investigation revision. This action is read-only.
+      inputs:
+        investigationId:
+          title: Investigation ID
+          type: string
+          required: true
+          description: Saved TraceRivet investigation identifier beginning with INV-.
+        revision:
+          title: Saved revision
+          type: integer
+          required: true
+          description: Exact saved revision to explain.
+        batchId:
+          title: Finished batch ID
+          type: string
+          required: true
+          description: Finished batch identifier from that saved revision.
+    - key: tracerivet-compare-outcomes
+      name: Compare hypothetical outcomes
+      function: rovoCompareOutcomes
+      actionVerb: GET
+      description: Compare the saved baseline with permitted hypothetical outcomes for one evidence gap. Results are simulations and are never saved. This action is read-only.
+      inputs:
+        investigationId:
+          title: Investigation ID
+          type: string
+          required: true
+          description: Saved TraceRivet investigation identifier beginning with INV-.
+        revision:
+          title: Saved revision
+          type: integer
+          required: true
+          description: Exact saved revision holding the evidence gap.
+        gapId:
+          title: Evidence gap ID
+          type: string
+          required: true
+          description: Ranked evidence gap identifier such as EC-001.
+        outcomeId:
+          title: Permitted outcome ID
+          type: string
+          required: false
+          description: Optional candidate record ID. When omitted, up to three modelled outcomes are compared.
   function:
     - key: backend
       handler: index.handler
+    - key: rovoExplainScope
+      handler: index.rovoExplainScope
+    - key: rovoExplainBatch
+      handler: index.rovoExplainBatch
+    - key: rovoCompareOutcomes
+      handler: index.rovoCompareOutcomes
 resources:
   - key: dashboard
     path: static/ui/dist
+  - key: tracerivet-agent
+    path: resources/agent
 permissions:
   scopes:
     - storage:app

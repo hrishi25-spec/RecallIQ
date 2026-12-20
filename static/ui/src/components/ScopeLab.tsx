@@ -23,7 +23,7 @@ export function ScopeLabView({
   onSimulate: (gapId: string, outcomeId: string) => void
   onReset: () => void
   onPreviewEvidence: (gapId: string) => void
-  onAskRovo: () => void
+  onAskRovo: (input: {gapId: string; outcomeId?: string; simulation: boolean}) => void
   busy: boolean
   canCreate: boolean
   registered: number
@@ -209,7 +209,19 @@ export function ScopeLabView({
               {!canCreate ? (
                 <small>You need Create issues permission in the configured Jira project.</small>
               ) : null}
-              <button type="button" className="tr-button tr-button--wide" onClick={onAskRovo}>
+              <button
+                type="button"
+                className="tr-button tr-button--wide"
+                onClick={() =>
+                  gap &&
+                  onAskRovo({
+                    gapId: gap.gapId,
+                    ...(active ? {outcomeId: active.outcomeId} : {}),
+                    simulation: active !== null,
+                  })
+                }
+                disabled={!gap}
+              >
                 Explain with Rovo
               </button>
             </section>

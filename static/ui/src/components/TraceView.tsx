@@ -9,11 +9,13 @@ export function TraceView({
   snapshot,
   batchId,
   onSelectBatch,
+  onExplainBatch,
 }: {
   client: Client
   snapshot: Snapshot
   batchId: string | null
   onSelectBatch: (id: string) => void
+  onExplainBatch: (batchId: string) => void
 }) {
   const [result, setResult] = useState<TraceResult | null>(null)
   const [loading, setLoading] = useState(false)
@@ -71,16 +73,26 @@ export function TraceView({
               <span className="tr-badge tr-badge--neutral">Canonical snapshot</span>
             </div>
           </div>
-          <label className="tr-field tr-field--inline">
-            <span>Finished batch</span>
-            <select value={batchId ?? ''} onChange={(event) => onSelectBatch(event.target.value)}>
-              {snapshot.batches.map((item) => (
-                <option key={item.batchId} value={item.batchId}>
-                  {item.batchId}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="tr-row">
+            <label className="tr-field tr-field--inline">
+              <span>Finished batch</span>
+              <select value={batchId ?? ''} onChange={(event) => onSelectBatch(event.target.value)}>
+                {snapshot.batches.map((item) => (
+                  <option key={item.batchId} value={item.batchId}>
+                    {item.batchId}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="tr-button tr-button--secondary"
+              onClick={() => batchId && onExplainBatch(batchId)}
+              disabled={!batchId}
+            >
+              Explain with Rovo
+            </button>
+          </div>
         </div>
       </section>
 

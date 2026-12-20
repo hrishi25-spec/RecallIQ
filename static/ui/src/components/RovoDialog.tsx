@@ -1,21 +1,135 @@
-import {Modal} from './common'
+import {useEffect, useState} from 'react'
 import mark from '../assets/brand/iris-bevel-mark.svg'
+import {AGENT_KEY, AGENT_NAME, type RovoLauncher} from '../rovo'
+import {Loading, Modal, NoticeBox} from './common'
 
-export function RovoDialog({onClose}: {onClose: () => void}) {
+type Phase = 'checking' | 'ready' | 'disabled' | 'unsupported' | 'launched' | 'error'
+
+export function RovoDialog({
+  launcher,
+  prompt,
+  onClose,
+}: {
+  launcher?: RovoLauncher
+  prompt: string
+  onClose: () => void
+}) {
+  const [phase, setPhase] = useState<Phase>('checking')
+  const [message, setMessage] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [retryNonce, setRetryNonce] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    if (!launcher) {
+      setPhase('unsupported')
+      return
+    }
+    launcher
+      .isEnabled()
+      .then((enabled) => {
+        if (!cancelled) setPhase(enabled ? 'ready' : 'disabled')
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPhase('error')
+          setMessage('Rovo availability could not be checked. Try again from the Forge app.')
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [launcher, retryNonce])
+
+  const launch = async () => {
+    if (!launcher || busy) return
+    setBusy(true)
+    setMessage(null)
+    try {
+      await launcher.open({agentName: AGENT_NAME, agentKey: AGENT_KEY, prompt})
+      setPhase('launched')
+    } catch {
+      setPhase('error')
+      setMessage('Rovo could not be opened for this request. Check that the agent is available on this site.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <Modal title="TraceRivet Analyst" onClose={onClose}>
+    <Modal title={AGENT_NAME} onClose={onClose}>
       <div className="tr-rovo">
         <img src={mark} alt="" width={44} height={44} />
-        <div>
-          <span className="tr-badge tr-badge--u">Rovo integration pending</span>
-          <p>
-            The TraceRivet Analyst agent is not connected in Phase 7A. No agent response is
-            generated or imitated here.
-          </p>
-          <p className="tr-muted">
-            Phase 7B will wire the documented Rovo mechanism and verify it against the same
-            read-only engine explanations used by this dashboard.
-          </p>
+        <div className="tr-rovo__body">
+          <p className="tr-muted">Evidence-grounded automotive recall investigation assistant.</p>
+
+          {phase === 'checking' ? <Loading label="Checking Rovo availability…" /> : null}
+
+          {phase === 'unsupported' ? (
+            <NoticeBox
+              notice={{
+                kind: 'info',
+                text: 'Rovo integration is unavailable in this local preview.',
+                recovery:
+                  'Open TraceRivet inside Forge to launch the native TraceRivet Analyst agent. No AI answer is generated locally.',
+              }}
+            />
+          ) : null}
+
+          {phase === 'disabled' ? (
+            <NoticeBox
+              notice={{
+                kind: 'info',
+                text: 'Rovo is not enabled for this site.',
+                recovery: 'Ask a site administrator to enable Rovo, then reopen this dialog.',
+              }}
+            />
+          ) : null}
+
+          {phase === 'ready' ? (
+            <>
+              <p>The agent will open with this bounded context:</p>
+              <pre className="tr-rovo-prompt">{prompt}</pre>
+              <button type="button" className="tr-button tr-button--primary" onClick={launch} disabled={busy}>
+                {busy ? 'Opening Rovo…' : `Open ${AGENT_NAME}`}
+              </button>
+            </>
+          ) : null}
+
+          {phase === 'launched' ? (
+            <NoticeBox
+              notice={{
+                kind: 'success',
+                text: 'Rovo chat was requested.',
+                recovery: 'Continue the conversation in the Rovo sidebar. TraceRivet never fabricates an agent answer.',
+              }}
+            />
+          ) : null}
+
+          {phase === 'error' ? (
+            <>
+              <NoticeBox
+                notice={{
+                  kind: 'error',
+                  text: message ?? 'Rovo could not be opened.',
+                  recovery: 'Retry, or use the TraceRivet dashboard controls if the problem persists.',
+                }}
+              />
+              {launcher ? (
+                <button
+                  type="button"
+                  className="tr-button"
+                  onClick={() => {
+                    setPhase('checking')
+                    setMessage(null)
+                    setRetryNonce((value) => value + 1)
+                  }}
+                >
+                  Retry
+                </button>
+              ) : null}
+            </>
+          ) : null}
         </div>
       </div>
     </Modal>
