@@ -156,15 +156,17 @@ export function dataSeed(dataset: Dataset): DataSeed {
   }
 }
 
-function canonical(value: unknown): string {
+// Order-insensitive JSON text. KVS does not preserve object key order, so any
+// structural equality or digest over stored records must use this form.
+export function canonicalJson(value: unknown): string {
   if (value === undefined) return 'null'
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
   if (value && typeof value === 'object') {
     const record = value as Record<string, unknown>
     const entries = Object.keys(record)
       .filter((key) => record[key] !== undefined)
       .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`)
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
     return `{${entries.join(',')}}`
   }
   return JSON.stringify(value)
@@ -176,7 +178,7 @@ function canonical(value: unknown): string {
 // isolation comes from the KVS namespace plus the embedded installationId
 // check, never from the digest alone.
 export function digestOf(value: unknown): string {
-  return createHash('sha256').update(canonical(value)).digest('hex')
+  return createHash('sha256').update(canonicalJson(value)).digest('hex')
 }
 
 export function datasetDigestOf(

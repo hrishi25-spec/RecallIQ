@@ -273,6 +273,29 @@ test('creates exactly one Jira issue after explicit confirmation', async () => {
   assert.equal(world.calls.lastCreate.description.type, 'doc')
 })
 
+test('confirms an action whose stored preview was reordered by the KVS round trip', async () => {
+  // Forge KVS does not preserve object key order. The preview record must still
+  // match the freshly planned action after a key-order-normalizing round trip.
+  const sortedKeys = (value) => {
+    if (Array.isArray(value)) return value.map(sortedKeys)
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]))
+    }
+    return value
+  }
+  const world = jiraWorld()
+  const {handlers, deps, inv} = await opened({jira: world.adapter})
+  const action = evidence(inv)
+  const previewReply = await preview(handlers, action)
+  const stored = storedPreview(deps, previewReply.previewId)
+  assert.ok(stored)
+  deps.kv.map.set(previewKey(previewReply.previewId), sortedKeys(stored))
+  const reply = await confirm(handlers, action, previewReply.previewId)
+  assert.equal(reply.ok, true, JSON.stringify(reply))
+  assert.equal(reply.data.status, 'created')
+  assert.equal(world.calls.create, 1)
+})
+
 test('requires literal confirmation and rejects tampered or forged requests', async () => {
   const world = jiraWorld()
   const {handlers, inv} = await opened({jira: world.adapter})

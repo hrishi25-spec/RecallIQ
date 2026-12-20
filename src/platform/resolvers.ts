@@ -64,6 +64,7 @@ import {
   type ActionReservation,
 } from './schemas'
 import {
+  canonicalJson,
   gapsWithRanking,
   digestOf,
   investigationId,
@@ -773,14 +774,16 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
   }
 
   function assertPreviewMatchesPlan(preview: PreviewRecord, plan: ActionPlan): void {
+    // Stored records round-trip through KVS, which does not preserve object key
+    // order. Compare canonically (sorted keys), never with raw JSON.stringify.
     if (
       preview.actionIdentity !== plan.actionIdentity ||
       preview.correlationId !== plan.correlationId ||
       preview.summary !== plan.summary ||
       preview.bodyText !== plan.bodyText ||
-      JSON.stringify(preview.blocks) !== JSON.stringify(plan.blocks) ||
-      JSON.stringify(preview.description) !== JSON.stringify(plan.description) ||
-      JSON.stringify(preview.labels) !== JSON.stringify(plan.labels)
+      canonicalJson(preview.blocks) !== canonicalJson(plan.blocks) ||
+      canonicalJson(preview.description) !== canonicalJson(plan.description) ||
+      canonicalJson(preview.labels) !== canonicalJson(plan.labels)
     ) {
       throw new AppError('INTERNAL', 'Stored RecallIQ action data is inconsistent. Contact the RecallIQ administrator.')
     }

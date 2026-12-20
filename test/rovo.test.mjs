@@ -154,8 +154,14 @@ test('compare outcomes returns exact hypothetical diffs and never the baseline a
 
 test('Rovo inputs are strict and bounded', async () => {
   const {actions, investigationId} = await world()
+  // The live runtime adds metadata (observed: orgId) next to the declared
+  // inputs. It is stripped and never used for identity or authorization.
+  const withRuntimeMetadata = await actions.explainScope(
+    {investigationId, context: {cloudId: 'cloud-1'}, orgId: 'ari:cloud:platform::org/example'},
+    rovoContext
+  )
+  assert.equal(withRuntimeMetadata.ok, true)
   for (const payload of [
-    {investigationId, extra: true},
     {investigationId: 'INV-not-a-hash'},
     {investigationId, revision: 0},
   ]) {
