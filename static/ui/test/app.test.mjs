@@ -673,6 +673,45 @@ test('F-05 setup disables privileged submission when eligibility is unknown', as
   await unmount()
 })
 
+test('F-05 setup retries an unavailable Jira administrator check through the real status path', async () => {
+  let calls = 0
+  const client = fakeClient({
+    status: () => {
+      calls++
+      return ok({...notReadyStatus, reviewer: true, reviewerCheck: 'verified'})
+    },
+  })
+  const {container, unmount} = await render(
+    app({
+      client,
+      initialStatus: {...notReadyStatus, reviewer: false, reviewerCheck: 'unavailable'},
+    })
+  )
+  assert.ok(container.textContent.includes('Jira administrator permission could not be checked.'))
+  assert.equal(button(container, 'Save configuration').disabled, true)
+  await click(button(container, 'Retry permission check'))
+  assert.equal(calls, 1)
+  assert.ok(container.textContent.includes('eligible to configure this installation'))
+  assert.equal(button(container, 'Save configuration').disabled, false)
+  await unmount()
+})
+
+test('F-05 setup distinguishes a denied administrator from an unavailable check', async () => {
+  const {container, unmount} = await render(
+    createElement(SetupView, {
+      client: fakeClient({}),
+      status: {...notReadyStatus, reviewer: false, reviewerCheck: 'denied'},
+      warnings: [],
+      eligibilityKnown: true,
+      onConfigured: () => {},
+    })
+  )
+  assert.ok(container.textContent.includes('does not hold the global Jira Administer permission'))
+  assert.ok(!container.textContent.includes('could not be checked'))
+  assert.equal(button(container, 'Retry permission check'), null)
+  await unmount()
+})
+
 test('F-01 Jira actions stay disabled while a simulation is in flight', async () => {
   const pending = deferred()
   const client = fakeClient({

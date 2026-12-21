@@ -32,7 +32,7 @@ import {
   validateActionDocument,
   type ActionPlan,
 } from './actions'
-import {isReviewer, readTrustedContext, requireReviewer, type TrustedContext} from './auth'
+import {isReviewer, readTrustedContext, type TrustedContext} from './auth'
 import {ConfluenceError, type ConfluenceAdapter} from './confluence'
 import {hydrateDataset} from './dataset'
 import {DEMO_SEED} from './demo'
@@ -70,6 +70,7 @@ import {
   investigationId,
   MAX_REVISIONS,
   PlatformStore,
+  reviewerPolicyOf,
   StoreError,
   type RevisionRankingEntry,
   type StoredRevision,
@@ -88,6 +89,7 @@ export type ResolverDeps = {
   confluence: ConfluenceAdapter
   evidence?: EvidenceService
   reviewers: ReadonlySet<string>
+  allowJiraAdminReviewer: boolean
   installationId: () => string | undefined
   newRequestId?: () => string
   now?: () => string
@@ -113,11 +115,42 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
     }
   }
 
+  async function checkJiraAdmin(): Promise<{
+    state: 'verified' | 'denied' | 'unavailable'
+    error?: unknown
+  }> {
+    if (!deps.jira.isJiraAdmin) return {state: 'unavailable'}
+    try {
+      return {state: (await deps.jira.isJiraAdmin()) ? 'verified' : 'denied'}
+    } catch (error) {
+      if (isConsentRequired(error)) throw error
+      return {state: 'unavailable', error}
+    }
+  }
+
+  async function jiraAdminFailure(id: string): Promise<Reply<never> | null> {
+    const check = await checkJiraAdmin()
+    if (check.state === 'verified') return null
+    if (check.state === 'denied') {
+      return fail(
+        id,
+        'FORBIDDEN',
+        'This operation requires global Jira Administer permission or a TraceRivet reviewer allowlist entry.'
+      )
+    }
+    if (check.error instanceof JiraError && check.error.kind === 'forbidden') {
+      return fail(id, 'FORBIDDEN', 'Jira denied the administrator permission check. Sign in with an account that can access Jira.')
+    }
+    return fail(id, 'SOURCE_UNAVAILABLE', 'Jira administrator permission could not be checked. Try again.')
+  }
+
   async function status(context: TrustedContext, id: string, payload: unknown): Promise<Reply<Status>> {
     const parsed = parseInput(apiSchemas.status, payload)
     if (!parsed.success) return fail(id, 'INVALID_INPUT', `Correct the request: ${parsed.fields}.`)
 
-    const reviewer = isReviewer(context, deps.reviewers)
+    const allowlisted = isReviewer(context, deps.reviewers)
+    let reviewer = allowlisted
+    let reviewerCheck: NonNullable<Status['reviewerCheck']> = allowlisted ? 'verified' : 'disabled'
     const warnings: string[] = []
     let config = null
     let data = null
@@ -129,6 +162,26 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
     } catch {
       stored = false
       warnings.push('Stored TraceRivet configuration is unavailable. Contact the TraceRivet administrator.')
+    }
+
+    if (!allowlisted) {
+      if (!deps.allowJiraAdminReviewer) {
+        reviewerCheck = 'disabled'
+      } else if (!stored) {
+        reviewerCheck = 'unavailable'
+      } else if (config && reviewerPolicyOf(config) !== 'jira-admin') {
+        // A legacy configuration is never upgraded by an administrator.
+        reviewerCheck = 'legacy'
+      } else {
+        const check = await checkJiraAdmin()
+        reviewerCheck = check.state
+        reviewer = check.state === 'verified'
+        if (check.state === 'denied') {
+          warnings.push('Your account does not hold the global Jira Administer permission.')
+        } else if (check.state === 'unavailable') {
+          warnings.push('Jira administrator permission could not be checked. Retry status.')
+        }
+      }
     }
 
     const datasetVersion = data?.datasetVersion ?? config?.mapping.datasetVersion ?? 'v1'
@@ -180,11 +233,18 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       }
     }
 
-    return ok(id, {ready, reviewer, canCreate, jira, confluence, datasetVersion}, dedupe(warnings))
+    return ok(id, {ready, reviewer, reviewerCheck, canCreate, jira, confluence, datasetVersion}, dedupe(warnings))
   }
 
   async function setupDemo(context: TrustedContext, id: string, payload: unknown): Promise<Reply<Status>> {
-    requireReviewer(context, deps.reviewers)
+    const allowlisted = isReviewer(context, deps.reviewers)
+    if (!allowlisted && !deps.allowJiraAdminReviewer) {
+      return fail(id, 'FORBIDDEN', 'This operation requires a TraceRivet reviewer.')
+    }
+    if (!allowlisted) {
+      const denied = await jiraAdminFailure(id)
+      if (denied) return denied
+    }
     const parsed = configInput.safeParse(payload)
     if (!parsed.success) return fail(id, 'INVALID_INPUT', `Correct the request: ${summarizeInput(parsed.error)}.`)
     const mapping = parsed.data
@@ -202,8 +262,16 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       return setupStoreFailure(error, id)
     }
     if (existing) {
+      const policy = reviewerPolicyOf(existing)
+      if (!allowlisted && policy !== 'jira-admin') {
+        return fail(
+          id,
+          'FORBIDDEN',
+          'This installation uses the legacy allowlist reviewer policy. A Jira administrator cannot take it over.'
+        )
+      }
       try {
-        await store.initialize(mapping, DEMO_SEED)
+        await store.initialize(mapping, DEMO_SEED, policy)
       } catch (error) {
         return setupStoreFailure(error, id)
       }
@@ -265,7 +333,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
 
     let result
     try {
-      result = await store.initialize(mapping, DEMO_SEED)
+      result = await store.initialize(mapping, DEMO_SEED, allowlisted ? 'allowlist' : 'jira-admin')
     } catch (error) {
       return setupStoreFailure(error, id)
     }
@@ -283,6 +351,7 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
       {
         ready: true,
         reviewer: true,
+        reviewerCheck: 'verified',
         canCreate: permission.create,
         jira: 'live',
         confluence: live.confluence,
@@ -536,11 +605,23 @@ export function createResolvers(deps: ResolverDeps): Record<string, ResolverHand
     id: string,
     payload: unknown
   ): Promise<Reply<API['commitEvidence'][1]>> {
-    requireReviewer(context, deps.reviewers)
+    const allowlisted = isReviewer(context, deps.reviewers)
+    if (!allowlisted && !deps.allowJiraAdminReviewer) {
+      return fail(id, 'FORBIDDEN', 'This operation requires a TraceRivet reviewer.')
+    }
+    if (!allowlisted) {
+      // Global Jira administration is rechecked on every privileged request,
+      // so revocation applies to the next commit.
+      const denied = await jiraAdminFailure(id)
+      if (denied) return denied
+    }
     const parsed = parseInput(apiSchemas.commitEvidence, payload)
     if (!parsed.success) return fail(id, 'INVALID_INPUT', `Correct the request: ${parsed.fields}.`)
     const input = parsed.data as API['commitEvidence'][0]
     const {store, config, data, dataset, projectId} = await loaded(context)
+    if (!allowlisted && reviewerPolicyOf(config) !== 'jira-admin') {
+      return fail(id, 'FORBIDDEN', 'This installation uses the legacy allowlist reviewer policy.')
+    }
     if (!/^INV-[a-f0-9]{16}$/.test(input.investigationId)) {
       return fail(id, 'INVALID_INPUT', 'Reload the investigation and try again.')
     }

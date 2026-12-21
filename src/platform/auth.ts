@@ -38,6 +38,12 @@ export function readTrustedContext(raw: unknown, installationId: string | undefi
   }
 }
 
+// Exact opt-in only: a typo, a truthy value or an empty allowlist must never
+// enable the Jira administrator fallback.
+export function jiraAdminReviewerEnabled(raw: string | undefined): boolean {
+  return raw === 'true'
+}
+
 // The reviewer allowlist is trusted per-environment configuration. An empty
 // allowlist denies everyone; the first visitor is never promoted.
 export function reviewerAllowlist(raw: string | undefined): ReadonlySet<string> {

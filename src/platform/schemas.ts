@@ -141,6 +141,10 @@ export const configRecordSchema = z.strictObject({
   createdAt: iso,
   mapping: configInput,
   mappingDigest: digest,
+  // Server-owned reviewer policy. Absent means the legacy allowlist-only
+  // policy; the frontend mapping schema never accepts these fields.
+  reviewerPolicy: z.literal('jira-admin').optional(),
+  reviewerPolicyDigest: digest.optional(),
 })
 
 export const dataRecordSchema = z.strictObject({

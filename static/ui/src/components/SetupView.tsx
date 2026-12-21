@@ -18,6 +18,7 @@ export function SetupView({
   eligibilityKnown,
   onConfigured,
   onCancel,
+  onRetryStatus,
 }: {
   client: Client
   status: Status | null
@@ -25,6 +26,7 @@ export function SetupView({
   eligibilityKnown: boolean
   onConfigured: (status: Status, projectKey: string, warnings: string[]) => void
   onCancel?: () => void
+  onRetryStatus?: () => void
 }) {
   const [form, setForm] = useState<SetupFormValue>({
     ...EMPTY,
@@ -101,8 +103,9 @@ export function SetupView({
                 <Chip tone="brand">{status.datasetVersion}</Chip>
               </div>
               <p className="tr-muted">
-                Reviewer and create eligibility are enforced by the backend. This panel only
-                reflects its reply.
+                Reviewer and create eligibility are enforced by the backend. Installing the app as a
+                site administrator and holding global Administer Jira are separate checks; this
+                panel only reflects the backend reply.
               </p>
               {warnings.length > 0 ? (
                 <ul className="tr-health__warnings">
@@ -151,16 +154,33 @@ export function SetupView({
             >
               {busy ? 'Saving…' : 'Save configuration'}
             </button>
-            <small>
-              {!eligibilityKnown
-                ? 'Installation eligibility is not verified. Retry status before configuring.'
-                : status?.reviewer === false
-                  ? 'Setup requires a configured TraceRivet reviewer. Ask an administrator to add your Atlassian account.'
-                  : 'Existing identical configuration is preserved; conflicting mappings are rejected.'}
-            </small>
+            {(!eligibilityKnown || status?.reviewerCheck === 'unavailable') && onRetryStatus ? (
+              <button type="button" className="tr-button" onClick={onRetryStatus}>
+                Retry permission check
+              </button>
+            ) : null}
+            <small>{setupHint(status, eligibilityKnown)}</small>
           </div>
         </form>
       </div>
     </main>
   )
+}
+
+function setupHint(status: Status | null, eligibilityKnown: boolean): string {
+  if (!eligibilityKnown) return 'Installation eligibility is not verified. Retry status before configuring.'
+  switch (status?.reviewerCheck) {
+    case 'unavailable':
+      return 'Jira administrator permission could not be checked. Retry the permission check.'
+    case 'denied':
+      return 'Your account does not hold the global Jira Administer permission. Ask a Jira administrator to grant it.'
+    case 'legacy':
+      return 'This installation uses the legacy allowlist reviewer policy. Administrator-led setup cannot take it over.'
+    case 'disabled':
+      return 'Administrator-led setup is disabled for this deployment. Ask the TraceRivet team to add your account to the reviewer allowlist.'
+    default:
+      return status?.reviewer
+        ? 'Your account is eligible to configure this installation.'
+        : 'Setup requires a TraceRivet reviewer or a verified Jira administrator.'
+  }
 }

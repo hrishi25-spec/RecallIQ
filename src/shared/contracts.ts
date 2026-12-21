@@ -16,7 +16,7 @@ export type Diff={before:Counts;after:Counts;changedIds:string[]}
 export type Edge={from:string;to:string;sourceId:string;disputed:boolean}
 export type Action={ref:Ref;subject:{kind:'batch'|'gap';id:string};type:'evidence'|'containment';projectKey:string}
 export type Config={projectKey:string;issueTypeId:string;defectKey:string;pageRefs:Partial<Record<'sop'|'deviation'|'change',string>>;datasetVersion:string}
-export type Status={ready:boolean;reviewer:boolean;canCreate:boolean;jira:'live'|'unavailable';confluence:'live'|'partial'|'unavailable';datasetVersion:string}
+export type Status={ready:boolean;reviewer:boolean;reviewerCheck?:'verified'|'denied'|'unavailable'|'legacy'|'disabled';canCreate:boolean;jira:'live'|'unavailable';confluence:'live'|'partial'|'unavailable';datasetVersion:string}
 export type API={
  status:[null,Status]
  setupDemo:[Config,Status]

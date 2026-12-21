@@ -54,8 +54,25 @@ This procedure is for an authorized operator. Fresh installation, connection cha
 
 1. Verify the target has Jira, access to a standard issue type and a prepared synthetic defect. For documentary coverage, prepare approved synthetic Confluence pages on that same site. Confirm the administrator has approved the site's use and the listed permissions.
 2. Use [Forge install](https://developer.atlassian.com/platform/forge/cli-reference/install/) with `forge install -e development`, explicitly select the approved fresh site and required Jira product. Connect optional Confluence for that installation through the supported connection flow. Check both products with `forge install list`. See [Atlassian app compatibility](https://developer.atlassian.com/platform/forge/app-compatibility/).
-3. Confirm reviewer eligibility privately. `RECALLIQ_REVIEWER_ACCOUNT_IDS` is shared within the environment. The format is `<reviewer-A>,<reviewer-B>`. Empty denies setup and evidence commits. Only with explicit approval, an operator can use `forge variables set --encrypt -e development RECALLIQ_REVIEWER_ACCOUNT_IDS` and supply the **full approved list** at the secure prompt, then redeploy. Never put IDs in a command, screenshot, log or repository. See [Forge variables](https://developer.atlassian.com/platform/forge/cli-reference/variables-set/).
+3. Confirm reviewer eligibility privately. `RECALLIQ_REVIEWER_ACCOUNT_IDS` is shared within the environment. The format is `<reviewer-A>,<reviewer-B>`. Empty denies setup and evidence commits unless the Jira administrator path below is enabled. Only with explicit approval, an operator can use `forge variables set --encrypt -e development RECALLIQ_REVIEWER_ACCOUNT_IDS` and supply the **full approved list** at the secure prompt, then redeploy. Never put IDs in a command, screenshot, log or repository. See [Forge variables](https://developer.atlassian.com/platform/forge/cli-reference/variables-set/).
 4. Open Jira → Apps → TraceRivet as a configured reviewer with project access and Create issues permission. Enter the **fresh site's** project key, standard issue type ID, defect key, dataset `v1` and optional numeric page IDs. Validate before the one authorized setup. Setup publishes immutable configuration. Recheck source health and grant only approved user consent. A first lookup of a new tuple can persist a baseline and needs approval for this exercise.
+
+### Reviewer policy for a fresh installation
+
+Two server-side paths can authorize setup and evidence commits:
+
+- **Reviewer allowlist:** `RECALLIQ_REVIEWER_ACCOUNT_IDS`, a comma- or space-separated list of Atlassian account IDs. It is shared per Forge environment and is never set by the person installing the app.
+- **Jira administrator:** `RECALLIQ_ALLOW_JIRA_ADMIN_REVIEWER` must be exactly `true`. The invoking user's global Jira `ADMINISTER` permission is then checked through `GET /rest/api/3/mypermissions?permissions=ADMINISTER` using the existing `read:jira-work` scope.
+
+Defaults: the flag is off and an empty allowlist denies everyone. Development keeps its existing allowlist and does not set the flag. Installing the app as a site administrator does not itself grant Administer Jira; both are separate checks.
+
+Only a fresh installation initialized through the administrator path stores the `jira-admin` reviewer policy marker. Existing configurations without it are legacy allowlist-only and are never upgraded automatically. Turning the flag off disables administrator access even for a marked installation.
+
+Do not set either variable without approval. If a judge must be authorized explicitly, set the allowlist for that environment and redeploy. Never paste account IDs into a repository, screenshot or log.
+
+### Production distribution for judges
+
+This is a Phase 10B operator action and is not authorized here. Judges need a **production** deployment, a **production** installation on an approved test site, and an installation link generated from Developer Console → Distribution with status **Sharing**. Select Jira first because Confluence is optional; judges can connect Confluence later. Follow [JUDGE_SETUP.md](JUDGE_SETUP.md) and record the link only after it exists. See [Phase10A.md](Phase10A.md) for the Marketplace-bonus conflict and the remaining approvals.
 
 ### Existing development mapping for comparison only
 
@@ -80,7 +97,7 @@ Use the [demo order](DEMO.md) and [operator checklist](SUBMISSION_CHECKLIST.md).
 |---|---|
 | Forge lint or deploy times out | Verify connectivity and authorized CLI session. Inspect deployment history before retrying any deployment. |
 | Empty or stale UI | Check resource path and build time, refresh Jira, check version and environment. A Vite preview is local only. |
-| Not ready or forbidden | Check site, signed-in user, project access and reviewer allowlist privately. Preserve existing configuration. |
+| Not ready or forbidden | Check site, signed-in user, project access and the reviewer allowlist or Jira administrator flag/permission privately. The setup panel distinguishes denied from unavailable checks and offers a retry. Preserve existing configuration. |
 | Partial context | Check exact document mapping, version, access and connection. Keep the coverage warning visible. |
 | Rovo unavailable | Check site availability, consent and agent discovery. Retry from the dialog or use saved screenshots. Do not disable Rovo. |
 | Stale revision | Refresh history and inspect the new head. Never resubmit a commit automatically. |

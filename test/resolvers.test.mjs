@@ -58,6 +58,7 @@ test('status reports honest unconfigured readiness', async () => {
   assert.deepEqual(reply.data, {
     ready: false,
     reviewer: true,
+    reviewerCheck: 'verified',
     canCreate: false,
     jira: 'unavailable',
     confluence: 'unavailable',

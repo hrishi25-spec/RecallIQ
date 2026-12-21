@@ -22,6 +22,7 @@ export function memoryKv(initial = {}) {
     getFailures: 0,
     setFailures: 0,
     lostResponseKeys: [],
+    setGate: null,
     async get(key) {
       await Promise.resolve()
       if (kv.getFailures > 0) {
@@ -32,6 +33,7 @@ export function memoryKv(initial = {}) {
     },
     async set(key, value, options) {
       await Promise.resolve()
+      if (kv.setGate && kv.setGate.key === key) await kv.setGate.wait()
       if (kv.setFailures > 0) {
         kv.setFailures--
         throw new Error('kv set failed')
@@ -117,6 +119,9 @@ export function jiraAdapter(overrides = {}) {
     async getPermissions() {
       return {create: true}
     },
+    async isJiraAdmin() {
+      return false
+    },
     async findIssueType(_projectKey, id) {
       return {id: String(id), name: 'Bug', subtask: false}
     },
@@ -175,6 +180,7 @@ export function resolverDeps({
   jira = jiraAdapter(),
   confluence = confluenceAdapter(),
   reviewers = ['user-1'],
+  allowJiraAdminReviewer = false,
   installationId = () => 'install-1',
   now = () => '2026-12-18T00:00:00.000Z',
 } = {}) {
@@ -186,6 +192,7 @@ export function resolverDeps({
     jira,
     confluence,
     reviewers: new Set(reviewers),
+    allowJiraAdminReviewer,
     installationId,
     newRequestId: () => `req-${++counter}`,
   }

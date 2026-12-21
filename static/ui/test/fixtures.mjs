@@ -67,6 +67,7 @@ export const explainB202 = engineExplain(dataset, revision1, {
 export const readyStatus = {
   ready: true,
   reviewer: true,
+  reviewerCheck: 'verified',
   canCreate: true,
   jira: 'live',
   confluence: 'live',
@@ -76,6 +77,7 @@ export const readyStatus = {
 export const notReadyStatus = {
   ready: false,
   reviewer: true,
+  reviewerCheck: 'verified',
   canCreate: false,
   jira: 'unavailable',
   confluence: 'unavailable',

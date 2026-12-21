@@ -1,0 +1,6 @@
+Record ID: SOP-01
+Dataset version: v1
+Kind: sop
+Part ID: BC-BOLT
+Status: recorded
+Claim: Inspection procedure for brake-caliper bolts.
