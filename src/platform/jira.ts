@@ -85,6 +85,10 @@ export class JiraWriteError extends Error {
 export type JiraAdapter = {
   getProject(projectKey: string): Promise<JiraProject>
   getPermissions(projectId: string): Promise<JiraPermissionResult>
+  // Global Jira permission of the invoking user. Optional so existing test
+  // adapters that never exercise the administrator path stay valid; callers
+  // must treat an absent implementation as unavailable and fail closed.
+  isJiraAdmin?: () => Promise<boolean>
   findIssueType(projectKey: string, issueTypeId: string): Promise<JiraIssueType | null>
   getIssue(issueKey: string): Promise<JiraIssue>
   createIssue(input: JiraCreateInput): Promise<JiraCreatedIssue>
@@ -126,6 +130,26 @@ export function createJiraAdapter(request: JiraRequest, options: JiraAdapterOpti
         if (isConsentRequired(error)) throw error
         throw new JiraError('unavailable')
       }
+    },
+
+    // Reads the current user's global Jira permissions. Only an explicit
+    // GLOBAL ADMINISTER entry with a boolean grant counts; any other shape is
+    // malformed and fails closed.
+    async isJiraAdmin() {
+      const response = await send({kind: 'myPermissions'})
+      const permissions = isRecord(response.body) && isRecord(response.body.permissions)
+        ? response.body.permissions
+        : null
+      const administer = permissions ? permissions.ADMINISTER : null
+      if (
+        !isRecord(administer) ||
+        administer.key !== 'ADMINISTER' ||
+        administer.type !== 'GLOBAL' ||
+        typeof administer.havePermission !== 'boolean'
+      ) {
+        throw new JiraError('unavailable')
+      }
+      return administer.havePermission
     },
 
     async findIssueType(projectKey, issueTypeId) {

@@ -181,6 +181,18 @@ export function digestOf(value: unknown): string {
   return createHash('sha256').update(canonicalJson(value)).digest('hex')
 }
 
+export type ReviewerPolicy = 'allowlist' | 'jira-admin'
+
+// Absence is the legacy allowlist policy. Only the exact server-written marker
+// enables the Jira administrator path.
+export function reviewerPolicyOf(config: Pick<ConfigRecord, 'reviewerPolicy'>): ReviewerPolicy {
+  return config.reviewerPolicy === 'jira-admin' ? 'jira-admin' : 'allowlist'
+}
+
+function reviewerPolicyDigest(installationId: string, mappingDigest: string, policy: 'jira-admin'): string {
+  return digestOf({installationId, mappingDigest, reviewerPolicy: policy})
+}
+
 export function datasetDigestOf(
   record: Pick<DataRecord, 'datasetVersion' | 'fixtureVersion' | 'expectedUnits' | 'ranges' | 'sourceVersions'>
 ): string {
@@ -274,6 +286,15 @@ export class PlatformStore {
     if (digestOf(normalizeMapping(parsed.data.mapping)) !== parsed.data.mappingDigest) {
       throw new StoreError('INTEGRITY')
     }
+    const policy = parsed.data.reviewerPolicy
+    const policyDigest = parsed.data.reviewerPolicyDigest
+    if ((policy === undefined) !== (policyDigest === undefined)) throw new StoreError('INTEGRITY')
+    if (
+      policy !== undefined &&
+      policyDigest !== reviewerPolicyDigest(this.installationId, parsed.data.mappingDigest, policy)
+    ) {
+      throw new StoreError('INTEGRITY')
+    }
     return parsed.data
   }
 
@@ -289,12 +310,16 @@ export class PlatformStore {
     return parsed.data
   }
 
-  async initialize(mapping: Config, seed: DataSeed): Promise<InitResult> {
+  async initialize(
+    mapping: Config,
+    seed: DataSeed,
+    reviewerPolicy: ReviewerPolicy = 'allowlist'
+  ): Promise<InitResult> {
     const normalized = normalizeMapping(mapping)
     const mappingDigest = digestOf(normalized)
     const datasetDigest = digestOf(seed)
     const at = this.now()
-    const configCandidate = this.configRecord(normalized, mappingDigest, at)
+    const configCandidate = this.configRecord(normalized, mappingDigest, at, reviewerPolicy)
     const dataCandidate = this.dataRecord(seed, datasetDigest, at)
 
     const existingConfig = await this.readConfig()
@@ -302,6 +327,7 @@ export class PlatformStore {
 
     if (existingConfig) {
       if (existingConfig.mappingDigest !== mappingDigest) throw new StoreError('CONFLICT')
+      if (reviewerPolicyOf(existingConfig) !== reviewerPolicy) throw new StoreError('CONFLICT')
       if (!existingData) throw new StoreError('INTEGRITY')
       if (existingData.datasetDigest !== datasetDigest) throw new StoreError('CONFLICT')
       assertConsistent(existingConfig, existingData)
@@ -328,6 +354,7 @@ export class PlatformStore {
     if (configWritten === 'exists') {
       const config = await this.readConfig()
       if (!config || config.mappingDigest !== mappingDigest) throw new StoreError('CONFLICT')
+      if (reviewerPolicyOf(config) !== reviewerPolicy) throw new StoreError('CONFLICT')
       const finalData = await this.readData()
       if (!finalData) throw new StoreError('INTEGRITY')
       assertConsistent(config, finalData)
@@ -602,7 +629,12 @@ export class PlatformStore {
     }
   }
 
-  private configRecord(mapping: Config, mappingDigest: string, at: string): ConfigRecord {
+  private configRecord(
+    mapping: Config,
+    mappingDigest: string,
+    at: string,
+    reviewerPolicy: ReviewerPolicy
+  ): ConfigRecord {
     const parsed = configRecordSchema.safeParse({
       schemaVersion: 1,
       kind: 'config',
@@ -610,6 +642,12 @@ export class PlatformStore {
       createdAt: at,
       mapping,
       mappingDigest,
+      ...(reviewerPolicy === 'jira-admin'
+        ? {
+            reviewerPolicy,
+            reviewerPolicyDigest: reviewerPolicyDigest(this.installationId, mappingDigest, reviewerPolicy),
+          }
+        : {}),
     })
     if (!parsed.success) throw new StoreError('INTEGRITY')
     return parsed.data

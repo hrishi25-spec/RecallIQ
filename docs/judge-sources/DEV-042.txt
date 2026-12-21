@@ -1,0 +1,14 @@
+Record ID: DEV-042
+Dataset version: v1
+Kind: deviation
+Part ID: BC-BOLT
+Supplier ID: S1
+Lot ID: 4472
+Assembly ID: A-103
+Batch ID: B-202
+Status: approved
+Claim: A-103 permits lot 4472. Installation unverified.
+Approver ID: QA-01 (fictional fixture identity)
+Approved at: 2026-12-15T10:00:00Z
+Effective from: 2026-12-17T00:00:00Z
+Effective until: 2026-12-17T23:59:59Z

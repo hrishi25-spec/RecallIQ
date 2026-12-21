@@ -1,0 +1,8 @@
+Record ID: DEF-01
+Dataset version: v1
+Kind: defect
+Part ID: BC-BOLT
+Supplier ID: S1
+Lot ID: 4471
+Status: recorded
+Claim: Rejected brake-caliper bolts from supplier lot 4471. Physical installation is unresolved.

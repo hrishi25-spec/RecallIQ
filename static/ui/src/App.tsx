@@ -445,6 +445,7 @@ export function App({client, rovo, initialStatus, initialLot, initialProjectKey 
           void refreshStatus()
         }}
         onCancel={status.ready ? () => setSetupVisible(false) : undefined}
+        onRetryStatus={() => void refreshStatus()}
       />
     )
   }

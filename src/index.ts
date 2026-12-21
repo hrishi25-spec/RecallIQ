@@ -1,7 +1,7 @@
 import Resolver from '@forge/resolver'
 import {asUser, authorize, getAppContext, route} from '@forge/api'
 import {kvs} from '@forge/kvs'
-import {reviewerAllowlist} from './platform/auth'
+import {jiraAdminReviewerEnabled, reviewerAllowlist} from './platform/auth'
 import {createConfluenceAdapter, ConfluenceError, type ConfluenceRequest} from './platform/confluence'
 import {confluenceRoute, jiraRoute, type ConfluenceEndpoint, type JiraEndpoint} from './platform/endpoints'
 import type {HttpResponse} from './platform/http'
@@ -99,6 +99,7 @@ const resolvers = createResolvers({
   jira: createJiraAdapter(jiraRequest, {canCreate}),
   confluence: createConfluenceAdapter(confluenceRequest),
   reviewers: reviewerAllowlist(process.env.RECALLIQ_REVIEWER_ACCOUNT_IDS),
+  allowJiraAdminReviewer: jiraAdminReviewerEnabled(process.env.RECALLIQ_ALLOW_JIRA_ADMIN_REVIEWER),
   installationId: () => {
     try {
       return getAppContext().installationAri.installationId

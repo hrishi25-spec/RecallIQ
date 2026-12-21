@@ -4,7 +4,7 @@ import {readFileSync, readdirSync} from 'node:fs'
 import {NeedsAuthenticationError, route} from '@forge/api'
 import {fixture} from '../src/engine/fixture.ts'
 import {apiSchemas, configInput, parseInput} from '../src/platform/schemas.ts'
-import {isReviewer, readTrustedContext, reviewerAllowlist} from '../src/platform/auth.ts'
+import {isReviewer, jiraAdminReviewerEnabled, readTrustedContext, reviewerAllowlist} from '../src/platform/auth.ts'
 import {CONFIG_KEY, DATA_KEY, dataSeed, PlatformStore} from '../src/platform/store.ts'
 import {createJiraAdapter, JiraError, JiraWriteError} from '../src/platform/jira.ts'
 import {ConfluenceError, createConfluenceAdapter, storageToText} from '../src/platform/confluence.ts'
@@ -271,6 +271,13 @@ test('store only writes with the create-only policy', async () => {
   assert.ok(kv.writes.every((write) => write.options?.keyPolicy === 'FAIL_IF_EXISTS'))
 })
 
+test('Jira administrator reviewer flag is an exact opt-in', () => {
+  for (const value of [undefined, '', 'false', 'TRUE', 'True', '1', 'yes', ' true', 'true ', 'true,false']) {
+    assert.equal(jiraAdminReviewerEnabled(value), false, String(value))
+  }
+  assert.equal(jiraAdminReviewerEnabled('true'), true)
+})
+
 test('jira adapter reads every endpoint through safe route templates', async () => {
   const endpoints = []
   const request = async (endpoint) => {
@@ -500,6 +507,49 @@ test('part matching requires an exact token', () => {
 test('jira action routes are fixed templates', () => {
   assert.equal(jiraRoute(route, {kind: 'createIssue'}).value, '/rest/api/3/issue')
   assert.equal(jiraRoute(route, {kind: 'searchJql'}).value, '/rest/api/3/search/jql')
+  assert.equal(jiraRoute(route, {kind: 'myPermissions'}).value, '/rest/api/3/mypermissions?permissions=ADMINISTER')
+})
+
+test('jira adapter accepts only an explicit global ADMINISTER grant', async () => {
+  const admin = (overrides = {}) => ({
+    permissions: {
+      ADMINISTER: {
+        id: '11',
+        key: 'ADMINISTER',
+        name: 'Administer Jira',
+        type: 'GLOBAL',
+        havePermission: true,
+        ...overrides,
+      },
+    },
+  })
+  const adapter = (body, status = 200) =>
+    createJiraAdapter(async () => response(status, body), {canCreate: async () => true})
+
+  assert.equal(await adapter(admin()).isJiraAdmin(), true)
+  assert.equal(await adapter(admin({havePermission: false})).isJiraAdmin(), false)
+
+  for (const malformed of [
+    {},
+    {permissions: {}},
+    admin({key: 'ADMINISTER_PROJECTS'}),
+    admin({type: 'PROJECT'}),
+    admin({havePermission: undefined}),
+    admin({havePermission: 'true'}),
+  ]) {
+    await assert.rejects(() => adapter(malformed).isJiraAdmin(), (error) => error instanceof JiraError && error.kind === 'unavailable')
+  }
+
+  for (const status of [401, 403]) {
+    await assert.rejects(() => adapter({}, status).isJiraAdmin(), (error) => error.kind === 'forbidden')
+  }
+  await assert.rejects(
+    () => createJiraAdapter(async () => { throw new Error('network down') }, {canCreate: async () => true}).isJiraAdmin(),
+    (error) => error.kind === 'unavailable'
+  )
+  const consent = new NeedsAuthenticationError('consent required', 'jira')
+  const preserving = createJiraAdapter(async () => { throw consent }, {canCreate: async () => true})
+  await assert.rejects(() => preserving.isJiraAdmin(), (error) => error === consent)
 })
 
 const actionInput = {

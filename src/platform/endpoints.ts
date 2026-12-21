@@ -12,6 +12,7 @@ export type JiraEndpoint =
   | {kind: 'issue'; issueKey: string}
   | {kind: 'createIssue'}
   | {kind: 'searchJql'}
+  | {kind: 'myPermissions'}
 
 export type ConfluenceEndpoint = {kind: 'pageMeta'; pageId: string} | {kind: 'page'; pageId: string}
 
@@ -50,6 +51,8 @@ export function jiraRoute(route: RouteBuilder, endpoint: JiraEndpoint): ProductR
       return route`/rest/api/3/issue`
     case 'searchJql':
       return route`/rest/api/3/search/jql`
+    case 'myPermissions':
+      return route`/rest/api/3/mypermissions?permissions=ADMINISTER`
     default:
       throw new EndpointError()
   }
