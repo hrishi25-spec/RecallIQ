@@ -1,6 +1,8 @@
 # TraceRivet submission handoff
 
-This is a team acceptance checklist. Official competition requirements remain for the team to verify. No submission has been made.
+This is the historical team acceptance checklist with outstanding verification items. Official competition requirements remain for the team to verify.
+
+> **22 December release handoff:** the team reports a production deployment and generated installation link, and supplied production test screenshots showing setup, baseline investigation, B-202 trace and both ScopeLab outcomes. The unchecked items below preserve the original engineering checklist; they are not evidence that production is still undeployed. Fresh-site acceptance, production write verification and live Rovo availability require separate confirmation. Judges should use [JUDGE_SETUP.md](JUDGE_SETUP.md).
 
 ## Engineering evidence
 
@@ -24,7 +26,7 @@ This is a team acceptance checklist. Official competition requirements remain fo
 - [x] Published exact synthetic Jira and Confluence templates and now validate all four in an automated working-tree regression test against the real parser and fixture expectations.
 - [x] Recomputed the judge baseline (2,400 / 840 / 160 / 1,400 / scope 1,000) and both simulations from the engine.
 - [x] Wrote the judge setup and acceptance guide.
-- [ ] With approval, set `RECALLIQ_ALLOW_JIRA_ADMIN_REVIEWER=true` in production (the variable is not set now).
+- [ ] With approval, set `RECALLIQ_ALLOW_JIRA_ADMIN_REVIEWER=true` in production (the flag was not set at the time of the Phase 10A audit).
 - [ ] Deploy to production and pass a fresh-site judge acceptance, including the legacy-policy denial and permission-revocation checks.
 - [ ] Generate and verify the installation link; add it to the Devpost submission.
 - [ ] Confirm Rovo activation on the judge site, or document the agent as unavailable.
