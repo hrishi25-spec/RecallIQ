@@ -17,7 +17,7 @@ flowchart LR
 ## Trust and data flow
 
 - `src/shared/contracts.ts` defines request and response types. The production UI imports a bridge client. The standalone preview has its own entry. UI state includes filters, pending requests and temporary simulations. A client cannot authorize itself.
-- `src/index.ts` binds Forge, routes and product clients. `src/platform/resolvers.ts` validates payloads, resolves the caller from the invocation and installation from `getAppContext()`, checks configured project access and validates persisted records. Missing identity fails closed. Reviewer eligibility comes from the environment allowlist. Empty means nobody.
+- `src/index.ts` binds Forge, routes and product clients. `src/platform/resolvers.ts` validates payloads, resolves the caller from the invocation and installation from `getAppContext()`, checks configured project access and validates persisted records. Missing identity fails closed. Reviewer eligibility comes from the environment allowlist or the explicitly opted-in global Jira administrator policy introduced in Phase 10A. That fallback requires the exact environment flag, a fresh as-user permission check, and an installation policy marker for existing configurations. Legacy configurations remain allowlist-only; an empty allowlist with the flag disabled denies all non-allowlisted callers. See [the reviewer-policy audit](Phase10A.md).
 - `setupDemo` validates the mapping, issue type and structured records before publishing configuration. `status` reports readiness and capabilities. Product calls use `asUser()`. No privileged fallback exists. The Jira scope permits writes, but only the confirmed action path creates an issue.
 - `investigate` normalizes an exact supplier, part, lot and version. The first successful lookup of a new lot can persist a baseline. Subsequent lookups return the validated head. `history` returns newest first or an exact revision. `explain` validates batch membership. Access is checked again on reads.
 - Live version visibility follows current product access. A historical snapshot preserves recorded versions and counts. A current document may differ or be unavailable. Warnings distinguish these cases. The dashboard receives a reviewer presence marker in the nullable `reviewerId` field. The actual audit identity stays in KVS.
@@ -72,7 +72,7 @@ sequenceDiagram
 
 `PlatformStore` uses create-only writes, a 128 KiB record budget and direct reads of consecutive revisions up to eight. The head is derived. Missing links, foreign installation IDs and inconsistent checksums fail closed. Canonical JSON sorts object keys and preserves array order to tolerate KVS reordering. Checksums detect corruption but cannot authenticate a privileged storage writer.
 
-`simulate` accepts an admissible gap and candidate against an exact revision. It writes nothing. `commitEvidence` requires allowlisting, explicit confirmation, a reason and the expected head. Competing writers cannot both insert the same revision. A stale client reloads before a new human decision.
+`simulate` accepts an admissible gap and candidate against an exact revision. It writes nothing. `commitEvidence` requires reviewer eligibility under the configured policy, explicit confirmation, a reason and the expected head. Competing writers cannot both insert the same revision. A stale client reloads before a new human decision.
 
 ## Jira action lifecycle
 
